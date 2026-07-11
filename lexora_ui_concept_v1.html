@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lexora — UI Concept</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@400;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #F6F6F3;
+    --paper-raised: #FFFFFF;
+    --ink: #1B2340;
+    --ink-soft: #4A5170;
+    --hairline: #DAD7CC;
+    --seal: #2F6F5E;
+    --seal-bg: #E7F0EC;
+    --gold: #C08A28;
+    --gold-bg: #FBF1DD;
+    --risk: #9C3B3B;
+    --risk-bg: #F6E8E6;
+    --radius: 14px;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'Inter', sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page {
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 48px 24px 96px;
+  }
+
+  /* ---- Masthead ---- */
+  header.masthead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 40px;
+  }
+
+  .wordmark {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .wordmark svg { flex-shrink: 0; }
+
+  .wordmark-text {
+    font-family: 'Zilla Slab', serif;
+    font-weight: 700;
+    font-size: 26px;
+    letter-spacing: -0.01em;
+  }
+
+  .tagline {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    color: var(--ink-soft);
+    text-transform: uppercase;
+    margin-top: 2px;
+  }
+
+  .build-note {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10.5px;
+    color: var(--ink-soft);
+    text-align: right;
+    line-height: 1.5;
+  }
+
+  /* ---- Query card ---- */
+  .query-card {
+    background: var(--paper-raised);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius);
+    padding: 24px;
+    margin-bottom: 28px;
+  }
+
+  .field-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-soft);
+    margin-bottom: 10px;
+  }
+
+  textarea {
+    width: 100%;
+    border: 1px solid var(--hairline);
+    border-radius: 10px;
+    padding: 14px 16px;
+    font-family: 'Inter', sans-serif;
+    font-size: 15.5px;
+    line-height: 1.55;
+    color: var(--ink);
+    resize: none;
+    background: var(--paper);
+  }
+
+  textarea:focus, button:focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
+  }
+
+  .query-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 14px;
+  }
+
+  .hint {
+    font-size: 12.5px;
+    color: var(--ink-soft);
+  }
+
+  button.primary {
+    background: var(--ink);
+    color: #fff;
+    border: none;
+    border-radius: 999px;
+    padding: 11px 22px;
+    font-family: 'Inter', sans-serif;
+    font-weight: 600;
+    font-size: 14.5px;
+    cursor: pointer;
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+  button.primary:hover { background: #2A3358; }
+  button.primary:active { transform: scale(0.97); }
+  button.primary:disabled { opacity: 0.55; cursor: default; }
+
+  /* ---- Loading state ---- */
+  #loading {
+    display: none;
+    align-items: center;
+    gap: 10px;
+    padding: 20px 4px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12.5px;
+    color: var(--ink-soft);
+  }
+  .spinner {
+    width: 13px; height: 13px;
+    border: 2px solid var(--hairline);
+    border-top-color: var(--ink-soft);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---- Answer ---- */
+  #answer {
+    display: none;
+    animation: rise 0.45s ease both;
+  }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .jurisdiction-strip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--paper-raised);
+    border: 1px solid var(--hairline);
+    border-radius: 999px;
+    padding: 6px 13px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .confidence-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--seal-bg);
+    color: var(--seal);
+    border-radius: 999px;
+    padding: 6px 13px;
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .confidence-pill .dot {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--seal);
+  }
+
+  .summary {
+    font-size: 16.5px;
+    line-height: 1.65;
+    color: var(--ink);
+    margin-bottom: 26px;
+  }
+
+  .section-label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+    margin-bottom: 12px;
+    display: block;
+  }
+
+  .source-card {
+    background: var(--paper-raised);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    margin-bottom: 12px;
+    display: flex;
+    gap: 14px;
+  }
+
+  .seal-icon { flex-shrink: 0; margin-top: 2px; }
+
+  .source-title {
+    font-weight: 600;
+    font-size: 14.5px;
+    margin-bottom: 2px;
+  }
+
+  .source-publisher {
+    font-size: 12.5px;
+    color: var(--ink-soft);
+    margin-bottom: 10px;
+  }
+
+  .source-quote {
+    border-left: 2px solid var(--gold);
+    padding-left: 12px;
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--ink-soft);
+    font-style: italic;
+  }
+
+  .citation-code {
+    font-family: 'IBM Plex Mono', monospace;
+    font-style: normal;
+    font-size: 12px;
+    color: var(--gold);
+    background: var(--gold-bg);
+    padding: 1px 6px;
+    border-radius: 4px;
+    margin-right: 6px;
+  }
+
+  .confidence-meter {
+    margin: 24px 0;
+  }
+  .meter-track {
+    height: 6px;
+    background: var(--hairline);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .meter-fill {
+    height: 100%;
+    width: 84%;
+    background: var(--seal);
+    border-radius: 999px;
+  }
+  .meter-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--ink-soft);
+    margin-top: 6px;
+  }
+
+  .limitations {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 26px;
+    font-size: 13px;
+    color: var(--ink-soft);
+    line-height: 1.7;
+  }
+  .limitations li { padding-left: 16px; position: relative; }
+  .limitations li::before {
+    content: "—";
+    position: absolute; left: 0; color: var(--hairline);
+  }
+
+  .next-steps {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 22px;
+  }
+  button.secondary {
+    background: transparent;
+    border: 1px solid var(--ink);
+    color: var(--ink);
+    border-radius: 999px;
+    padding: 9px 16px;
+    font-family: 'Inter', sans-serif;
+    font-weight: 500;
+    font-size: 13.5px;
+    cursor: pointer;
+  }
+  button.secondary:hover { background: var(--ink); color: #fff; }
+
+  .disclaimer {
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--ink-soft);
+    border-top: 1px solid var(--hairline);
+    padding-top: 16px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #answer, .spinner { animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="masthead">
+    <div class="wordmark">
+      <svg width="30" height="30" viewBox="0 0 30 30" fill="none">
+        <circle cx="15" cy="15" r="13" stroke="#1B2340" stroke-width="1.6"/>
+        <circle cx="15" cy="15" r="8.5" stroke="#1B2340" stroke-width="1" stroke-dasharray="1.6 2.6"/>
+        <path d="M11 15.2L13.6 17.8L19 12" stroke="#2F6F5E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div>
+        <div class="wordmark-text">Lexora</div>
+        <div class="tagline">Grounded in Indian law — not guesses</div>
+      </div>
+    </div>
+    <div class="build-note">Prototype · UI concept<br>No backend connected yet</div>
+  </header>
+
+  <div class="query-card">
+    <div class="field-label">Describe your situation</div>
+    <textarea rows="3" id="query">My landlord in Mumbai is not returning my ₹50,000 security deposit. What can I do?</textarea>
+    <div class="query-footer">
+      <span class="hint">Lexora will ask for your state if it isn't clear from what you write.</span>
+      <button class="primary" id="askBtn" onclick="ask()">Ask Lexora</button>
+    </div>
+  </div>
+
+  <div id="loading">
+    <span class="spinner"></span>
+    Checking official Maharashtra sources…
+  </div>
+
+  <div id="answer">
+    <div class="jurisdiction-strip">
+      <span class="badge">🇮🇳 India · Maharashtra</span>
+      <span class="confidence-pill"><span class="dot"></span>High confidence</span>
+    </div>
+
+    <p class="summary">Under Maharashtra's Rent Control framework, your landlord generally must return your deposit — or provide an itemized statement of deductions — within the period set by state law or your lease. If they miss that window without a valid deduction, you can send a formal demand and, if needed, escalate to the Rent Court.</p>
+
+    <span class="section-label">Sources</span>
+
+    <div class="source-card">
+      <svg class="seal-icon" width="22" height="22" viewBox="0 0 22 22" fill="none">
+        <circle cx="11" cy="11" r="9.5" stroke="#2F6F5E" stroke-width="1.4"/>
+        <circle cx="11" cy="11" r="6.5" stroke="#2F6F5E" stroke-width="0.8" stroke-dasharray="1 2"/>
+        <path d="M7.8 11.2L9.8 13.2L14.2 8.2" stroke="#2F6F5E" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div>
+        <div class="source-title">Maharashtra Rent Control Act — Security Deposit &amp; Refund</div>
+        <div class="source-publisher">Official state source · India Code / Maharashtra state gazette</div>
+        <div class="source-quote"><span class="citation-code">§ 15(3)</span>"...the landlord shall refund the deposit, less lawful deductions, within the period prescribed..."</div>
+      </div>
+    </div>
+
+    <div class="source-card">
+      <svg class="seal-icon" width="22" height="22" viewBox="0 0 22 22" fill="none">
+        <circle cx="11" cy="11" r="9.5" stroke="#2F6F5E" stroke-width="1.4"/>
+        <circle cx="11" cy="11" r="6.5" stroke="#2F6F5E" stroke-width="0.8" stroke-dasharray="1 2"/>
+        <path d="M7.8 11.2L9.8 13.2L14.2 8.2" stroke="#2F6F5E" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div>
+        <div class="source-title">Consumer Protection Act, 2019 — Deficiency in Service</div>
+        <div class="source-publisher">Official central source · India Code</div>
+        <div class="source-quote"><span class="citation-code">§ 2(11)</span>"...unjustified withholding of a refund may constitute a deficiency..."</div>
+      </div>
+    </div>
+
+    <div class="confidence-meter">
+      <div class="meter-track"><div class="meter-fill"></div></div>
+      <div class="meter-label">
+        <span>Confidence: High — grounded in two official sources</span>
+        <span>84%</span>
+      </div>
+    </div>
+
+    <ul class="limitations">
+      <li>Rules vary by state — this answer assumes Maharashtra. Confirm your state before acting.</li>
+      <li>This is general legal information, not legal advice.</li>
+    </ul>
+
+    <div class="next-steps">
+      <button class="secondary">Download demand letter draft</button>
+      <button class="secondary">Find your nearest Legal Services Authority</button>
+    </div>
+
+    <p class="disclaimer">General legal information, not legal advice. Procedures and deadlines vary by state and forum — verify with the cited state materials before acting. Every citation above traces to a retrieved official source; Lexora never generates a citation from memory.</p>
+  </div>
+
+</div>
+
+<script>
+function ask() {
+  const btn = document.getElementById('askBtn');
+  const loading = document.getElementById('loading');
+  const answer = document.getElementById('answer');
+  btn.disabled = true;
+  loading.style.display = 'flex';
+  answer.style.display = 'none';
+  setTimeout(() => {
+    loading.style.display = 'none';
+    answer.style.display = 'block';
+    btn.disabled = false;
+  }, 900);
+}
+</script>
+</body>
+</html>

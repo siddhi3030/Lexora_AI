@@ -1,12 +1,12 @@
-import type { AnswerObject } from '../types/answer';
+import type { EscalationAnswer, StandardAnswer } from '../types/answer';
 
 /**
- * Phase 2 mock answers. All legal content below is FABRICATED for UI
+ * Mock answers for Phases 2–3. All legal content below is FABRICATED for UI
  * development — plausible in shape, not real statutory text. The UI renders
  * a "mock data" notice alongside anything sourced from this module.
  *
- * `satisfies AnswerObject` (not a type annotation) keeps literal types
- * narrow while still failing compilation on any field drift from the schema.
+ * `satisfies` (not a type annotation) keeps literal types narrow while
+ * still failing compilation on any field drift from the schema.
  */
 
 /** The Maharashtra security-deposit example from the schema doc: medium risk, 2 sources. */
@@ -18,6 +18,7 @@ export const depositAnswer = {
     forum: 'Consumer Disputes Redressal Commission / relevant Rent Court',
     confidence: 'high',
   },
+  escalation_required: false,
   answer_type: 'legal_information',
   issue_tags: ['landlord_tenant', 'security_deposit'],
   summary:
@@ -51,10 +52,13 @@ export const depositAnswer = {
     "Check with your state's Rent Control authority or nearest Legal Services Authority",
   ],
   risk_level: 'medium',
-  escalation_required: false,
-} satisfies AnswerObject;
+} satisfies StandardAnswer;
 
-/** Different practice area: consumer protection, 3 sources (incl. agency guidance), medium confidence, low risk. */
+/**
+ * Different practice area: consumer protection, 4 sources spanning three
+ * SourceKind tiers — including one secondary_commentary source, which the
+ * schema doc requires the UI to visibly label as secondary.
+ */
 export const refundAnswer = {
   answer_id: 'ans_mock_refund_ka',
   jurisdiction: {
@@ -63,6 +67,7 @@ export const refundAnswer = {
     forum: 'District Consumer Disputes Redressal Commission',
     confidence: 'medium',
   },
+  escalation_required: false,
   answer_type: 'legal_information',
   issue_tags: ['consumer_protection', 'defective_goods', 'refund'],
   summary:
@@ -96,6 +101,15 @@ export const refundAnswer = {
       quoted_passage:
         'E-commerce entities shall not refuse to take back goods that are defective, deficient, or delivered late, and shall not refuse refund of consideration in such cases.',
     },
+    {
+      source_id: 'src_4',
+      kind: 'secondary_commentary',
+      title: 'Commentary: consumer-forum treatment of e-commerce refund refusals (mock excerpt)',
+      publisher: 'Indian Kanoon — secondary aggregator, not official text',
+      url: 'internal://source/mock-ik-commentary',
+      quoted_passage:
+        'District Commissions surveyed have consistently treated refusal to refund admittedly defective goods as a deficiency in service, commonly ordering refund with interest.',
+    },
   ],
   limitations: [
     'Refund timelines and platform-specific processes vary; check the seller’s published returns policy against these rules',
@@ -108,36 +122,47 @@ export const refundAnswer = {
     'Locate your District Consumer Disputes Redressal Commission',
   ],
   risk_level: 'low',
-  escalation_required: false,
-} satisfies AnswerObject;
+} satisfies StandardAnswer;
 
 /**
- * Out-of-scope area (criminal defence) → escalation path. Per the schema
- * doc's disclaimer tiering, high-risk answers carry no substantive legal
- * content — the summary is escalation guidance and sources are empty.
+ * Out-of-scope / high-risk path: a criminal summons. Real EscalationAnswer
+ * shape — no substantive answer content, an escalation object instead.
+ * State is null on purpose: the trigger query names no state, and the
+ * escalation screen must work without one.
  */
 export const escalationAnswer = {
-  answer_id: 'ans_mock_escalation_dl',
+  answer_id: 'ans_mock_escalation_crim',
   jurisdiction: {
     country: 'IN',
-    state: 'Delhi',
-    forum: 'District & Sessions Court',
+    state: null,
+    forum: null,
     confidence: 'low',
   },
-  answer_type: 'legal_information',
   issue_tags: ['criminal_defense'],
-  summary:
-    'This question involves criminal defence, which is outside what Lexora can safely help with. Criminal matters can carry serious, deadline-sensitive consequences and need a licensed advocate — free legal aid is available through your Legal Services Authority if cost is a concern.',
-  sources: [],
-  limitations: [
-    'Lexora does not provide information on criminal defence matters',
-    'Nothing here is a substitute for advice from a licensed advocate',
-  ],
-  next_steps: [
-    'Contact your District Legal Services Authority (DLSA) for free legal aid',
-    'Consult a licensed criminal-defence advocate promptly',
-    'If you have a hearing date or deadline, do not let it pass while arranging help',
-  ],
-  risk_level: 'high',
   escalation_required: true,
-} satisfies AnswerObject;
+  risk_level: 'high',
+  escalation: {
+    reason: 'criminal_exposure',
+    message:
+      'A criminal summons needs a licensed advocate, not a website. Deadlines can be strict, and the right response depends on details that deserve a professional’s full attention. Lexora stops here on purpose — and this is not a dead end: free legal help exists for exactly this situation, and you may well qualify for it.',
+    resources: [
+      {
+        name: 'District Legal Services Authority (DLSA)',
+        type: 'legal_aid',
+        contact: 'Find your district office via nalsa.gov.in',
+        note: 'Free legal aid under the Legal Services Authorities Act, 1987. Eligibility is broad — based on income and several categories — and applying costs nothing.',
+      },
+      {
+        name: 'NALSA Legal Aid Helpline',
+        type: 'legal_aid',
+        contact: '15100 (toll-free)',
+        note: 'Phone guidance on getting free legal aid, available in multiple languages.',
+      },
+      {
+        name: 'Criminal-defence advocate via your State Bar Council',
+        type: 'licensed_counsel_referral',
+        note: 'If you arrange private counsel, do it before any date on the summons — and bring the summons and related documents to the first meeting.',
+      },
+    ],
+  },
+} satisfies EscalationAnswer;

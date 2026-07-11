@@ -12,31 +12,30 @@ export function QueryInput({ value, onChange, onSubmit, loading }: QueryInputPro
 
   return (
     <form
-      className={styles.form}
+      className={styles.card}
       onSubmit={(e) => {
         e.preventDefault();
         if (canSubmit) onSubmit();
       }}
     >
       <label className={styles.label} htmlFor="query">
-        Your question
+        Describe your situation
       </label>
       <textarea
         id="query"
         className={styles.textarea}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        placeholder="e.g. My landlord is refusing to return my security deposit — what are my rights?"
+        placeholder="e.g. My landlord in Mumbai is not returning my ₹50,000 security deposit. What can I do?"
         rows={3}
         disabled={loading}
       />
-      <div className={styles.row}>
-        <p className={styles.hint}>
-          India only · consumer questions · answers cite official sources — general information, not
-          legal advice
-        </p>
-        <button className={styles.submit} type="submit" disabled={!canSubmit}>
-          {loading ? 'Working…' : 'Get sourced answer'}
+      <div className={styles.footer}>
+        <span className={styles.hint}>
+          Lexora will ask for your state if it isn’t clear from what you write.
+        </span>
+        <button className={styles.primary} type="submit" disabled={!canSubmit}>
+          {loading ? 'Working…' : 'Ask Lexora'}
         </button>
       </div>
     </form>

@@ -1,61 +1,51 @@
-import type { AnswerObject } from '../../types/answer';
-import { ConfidenceMeter } from './ConfidenceMeter';
+import type { LexoraAnswer } from '../../types/answer';
+import { ConfidenceMeter, ConfidencePill } from './ConfidenceMeter';
 import { DisclaimerFooter } from './DisclaimerFooter';
-import { EscalationNotice } from './EscalationNotice';
+import { EscalationScreen } from './EscalationScreen';
 import { JurisdictionBadge } from './JurisdictionBadge';
 import { LimitationsList } from './LimitationsList';
 import { NextSteps } from './NextSteps';
 import { SourceCard } from './SourceCard';
 import styles from './AnswerCard.module.css';
 
-export function AnswerCard({ answer }: { answer: AnswerObject }) {
-  const escalated = answer.escalation_required;
+/**
+ * Renders a LexoraAnswer. The escalation variant is a genuinely different
+ * shape (no summary/sources/next_steps) and gets its own screen; the
+ * standard variant is the mockup's flat answer flow: jurisdiction strip →
+ * summary → sources → confidence meter → limitations → next steps →
+ * disclaimer, rendered directly on the page (source cards are the only
+ * raised surfaces).
+ */
+export function AnswerCard({ answer }: { answer: LexoraAnswer }) {
+  if (answer.escalation_required) {
+    return <EscalationScreen answer={answer} />;
+  }
 
   return (
-    <section className={styles.card} aria-label="Answer">
-      <div className={styles.header}>
+    <section className={styles.answer} aria-label="Answer">
+      <div className={styles.strip}>
         <JurisdictionBadge jurisdiction={answer.jurisdiction} />
-        <ConfidenceMeter confidence={answer.jurisdiction.confidence} />
+        <ConfidencePill confidence={answer.jurisdiction.confidence} />
       </div>
 
-      <div className={styles.body}>
-        <div className={styles.tags}>
-          {answer.issue_tags.map((tag) => (
-            <span key={tag} className={styles.tag}>
-              {tag}
-            </span>
+      <p className={styles.summary}>{answer.summary}</p>
+
+      {answer.sources.length > 0 && (
+        <>
+          <span className={styles.sectionLabel}>Sources</span>
+          {answer.sources.map((source) => (
+            <SourceCard key={source.source_id} source={source} />
           ))}
-        </div>
+          <ConfidenceMeter
+            confidence={answer.jurisdiction.confidence}
+            sourceCount={answer.sources.length}
+          />
+        </>
+      )}
 
-        {escalated ? (
-          <EscalationNotice summary={answer.summary} />
-        ) : (
-          <p className={styles.summary}>{answer.summary}</p>
-        )}
-
-        {!escalated && answer.sources.length > 0 && (
-          <div className={styles.section}>
-            <h3 className={styles.sectionTitle}>Sources ({answer.sources.length})</h3>
-            <div className={styles.sources}>
-              {answer.sources.map((source) => (
-                <SourceCard key={source.source_id} source={source} />
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div className={styles.section}>
-          <h3 className={styles.sectionTitle}>{escalated ? 'What to do instead' : 'Next steps'}</h3>
-          <NextSteps steps={answer.next_steps} />
-        </div>
-
-        <div className={styles.section}>
-          <h3 className={styles.sectionTitle}>Limitations</h3>
-          <LimitationsList limitations={answer.limitations} />
-        </div>
-      </div>
-
-      <DisclaimerFooter riskLevel={answer.risk_level} answerId={answer.answer_id} />
+      <LimitationsList limitations={answer.limitations} />
+      <NextSteps steps={answer.next_steps} />
+      <DisclaimerFooter riskLevel={answer.risk_level} />
     </section>
   );
 }

@@ -1,23 +1,44 @@
-import { SealIcon } from '../SealIcon';
 import styles from './Masthead.module.css';
 
+/**
+ * Masthead per lexora_ui_concept_v1.html: two-tone 30px seal (ink rings,
+ * seal-green check), Zilla Slab wordmark, mono tagline, right-aligned
+ * build note. The mockup masthead has no bottom rule and no surface band.
+ */
 export function Masthead() {
   return (
     <header className={styles.masthead}>
-      <div className={styles.inner}>
-        <div className={styles.brand}>
-          <SealIcon size={36} className={styles.seal} />
-          <div>
-            <h1 className={styles.wordmark}>Lexora</h1>
-            <p className={styles.tagline}>Jurisdiction-aware legal information · India</p>
-          </div>
+      <div className={styles.wordmark}>
+        {/* two-tone per mockup: ink rings, seal-green check. Inline style for
+            the strokes — var() is unreliable in SVG presentation attributes. */}
+        <svg width="30" height="30" viewBox="0 0 30 30" fill="none" aria-hidden="true">
+          <circle cx="15" cy="15" r="13" style={{ stroke: 'var(--ink)' }} strokeWidth="1.6" />
+          <circle
+            cx="15"
+            cy="15"
+            r="8.5"
+            style={{ stroke: 'var(--ink)' }}
+            strokeWidth="1"
+            strokeDasharray="1.6 2.6"
+          />
+          <path
+            d="M11 15.2L13.6 17.8L19 12"
+            style={{ stroke: 'var(--seal)' }}
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+        <div>
+          <h1 className={styles.wordmarkText}>Lexora</h1>
+          <p className={styles.tagline}>Grounded in Indian law — not guesses</p>
         </div>
-        <p className={styles.buildNote}>
-          Phase 2 · Mock data
-          <br />
-          Build v0.2
-        </p>
       </div>
+      <p className={styles.buildNote}>
+        Prototype · UI concept
+        <br />
+        No backend connected yet
+      </p>
     </header>
   );
 }

@@ -38,6 +38,7 @@
 ---
 
 ## Phase 3 — Extended UI Flows & Polish
+**Status: built & verified 2026-07-11.** Fidelity check ran first (mockup arrived on disk mid-phase): systematic drift from Phases 1–2 found and fixed — tokens now mirror the mockup's `:root` verbatim. All six flow deliverables built; escalation screen renders the real `EscalationAnswer` union from the updated schema doc; headless interaction suite (`npm run verify:ui`) covers clicks, keyboard nav, focus visibility, escalation-copy checks, and 375px. Open judgment calls logged in `11_KNOWN_LIMITATIONS_BACKLOG.md` (items 2–4).
 **Goal:** Round out the experience beyond the single happy-path screen.
 **Deliverables:**
 - Jurisdiction/state capture flow for ambiguous queries

@@ -1,71 +1,78 @@
-.form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+.card {
+  background: var(--paper-raised);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  padding: 24px;
 }
 
 .label {
-  font-size: var(--text-xs);
-  color: var(--color-ink-muted);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-caps);
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  margin-bottom: 10px;
 }
 
 .textarea {
+  width: 100%;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-input);
+  padding: 14px 16px;
   font-family: var(--font-body);
-  font-size: var(--text-base);
-  line-height: var(--leading-body);
-  color: var(--color-ink);
-  background: var(--color-paper-raised);
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-md);
-  padding: var(--space-3) var(--space-4);
-  resize: vertical;
-  min-height: 5.5rem;
+  font-size: 15.5px;
+  line-height: 1.55;
+  color: var(--ink);
+  resize: none;
+  background: var(--paper);
 }
 
 .textarea:disabled {
-  background: var(--color-paper-sunken);
-  color: var(--color-ink-muted);
+  opacity: 0.7;
 }
 
-.textarea::placeholder {
-  color: var(--color-ink-faint);
-}
-
-.row {
+.footer {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--space-4);
+  gap: 16px;
+  margin-top: 14px;
   flex-wrap: wrap;
 }
 
 .hint {
-  font-size: var(--text-xs);
-  color: var(--color-ink-faint);
+  font-size: 12.5px;
+  color: var(--ink-soft);
 }
 
-.submit {
+.primary {
+  background: var(--ink);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius-pill);
+  padding: 11px 22px;
   font-family: var(--font-body);
-  font-size: var(--text-sm);
   font-weight: 600;
-  color: var(--color-ink);
-  background: var(--color-accent);
-  border: 1px solid var(--color-accent-deep);
-  border-radius: var(--radius-md);
-  padding: var(--space-2) var(--space-5);
+  font-size: 14.5px;
   cursor: pointer;
+  transition:
+    transform 0.15s ease,
+    background 0.15s ease;
 }
 
-.submit:hover:enabled {
-  background: var(--color-accent-deep);
+.primary:hover:enabled {
+  background: var(--ink-hover);
 }
 
-.submit:disabled {
-  background: var(--color-paper-sunken);
-  border-color: var(--color-rule);
-  color: var(--color-ink-faint);
-  cursor: not-allowed;
+.primary:active:enabled {
+  transform: scale(0.97);
+}
+
+.primary:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .primary {
+    transition: none;
+  }
 }

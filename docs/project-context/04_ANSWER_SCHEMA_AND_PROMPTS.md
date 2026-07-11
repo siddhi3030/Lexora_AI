@@ -47,7 +47,68 @@ Adapted from the source report's example, with India fields added (`state`, BCI-
 - `next_steps` should default to pointing at **free/low-cost official channels** where they exist — e.g., District Legal Services Authority (DLSA) / State Legal Services Authority (SLSA) under the Legal Services Authorities Act — before commercial referral, consistent with the consumer-affordability differentiator in `01_PROJECT_BRIEF.md`.
 - `escalation_required` must be `true` whenever `issue_tags` intersects out-of-scope areas (family, immigration, tax, bankruptcy, criminal defense) — this should be enforced in code, not left to the model's judgment alone.
 
-## System prompt (generation)
+## Source kind enum (resolved 2026-07-11, was undefined during Phase 2)
+
+Matches the source hierarchy tiers already established in `03_INDIA_SOURCE_MAP.md`:
+
+```typescript
+type SourceKind =
+  | "statute"                // India Code central Act or state Act section — tier 1
+  | "case_law"                // SC/HC judgment from an official portal — tier 1
+  | "gazette_notification"    // state/central gazette amendment — tier 1
+  | "agency_guidance"         // official ministry/agency FAQ or circular — tier 2
+  | "secondary_commentary";   // Indian Kanoon or other secondary aggregator — tier 3, must be visibly labeled as secondary in the UI, never presented as equivalent to tiers 1-2
+```
+
+## Escalation object (resolved 2026-07-11, was undefined during Phase 2)
+
+`escalation_required` is a discriminant, not just a boolean flag on an otherwise-normal answer. When true, the object does **not** carry `summary`/`sources`/`next_steps` in their standard form — per the disclaimer tiering below, no substantive answer content is generated at all. This is a real shape difference, not the same object with some fields empty:
+
+```typescript
+interface BaseAnswer {
+  answer_id: string;
+  jurisdiction: {
+    country: string;
+    state: string | null;       // null if not yet confirmed
+    forum: string | null;
+    confidence: "high" | "medium" | "low";
+  };
+  issue_tags: string[];
+}
+
+interface StandardAnswer extends BaseAnswer {
+  escalation_required: false;
+  answer_type: "legal_information";
+  summary: string;
+  sources: Source[];
+  limitations: string[];
+  next_steps: string[];
+  risk_level: "low" | "medium";
+}
+
+interface EscalationAnswer extends BaseAnswer {
+  escalation_required: true;
+  risk_level: "high";
+  escalation: {
+    reason: "out_of_scope_practice_area" | "imminent_deadline_or_harm" | "criminal_exposure" | "insufficient_information";
+    message: string;            // consumer-facing explanation, written in the escalation UI's voice, not a raw error
+    resources: EscalationResource[];
+  };
+}
+
+interface EscalationResource {
+  name: string;                 // e.g. "District Legal Services Authority — Mumbai"
+  type: "legal_aid" | "licensed_counsel_referral" | "emergency";
+  contact?: string;
+  note?: string;
+}
+
+type LexoraAnswer = StandardAnswer | EscalationAnswer;
+```
+
+**What's decided vs. still open:** this shape is locked — Phase 3's escalation UI should build against it directly. What's still genuinely Phase 7/8 work: the actual classifier logic that decides `reason`, writes `message`, and picks which `resources` apply to a given query/state.
+
+
 
 ```
 System:
