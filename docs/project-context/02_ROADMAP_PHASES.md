@@ -55,6 +55,7 @@
 ---
 
 ## Phase 4 — Backend Architecture & Environment Setup
+**Status: built & verified 2026-07-11.** `backend/` added as a sibling to `frontend/`; all 4 ADRs written as resolved decisions. Verified for real on this machine: `docker compose up` brought up FastAPI + Postgres/pgvector, `GET /health` returned 200 from the running container, pgvector 0.8.5 confirmed live via `pg_extension`, CORS checked three ways against the real Vite origin (browser fetch, curl with the real origin, curl with a bogus origin to confirm rejection), and pre-commit verified to actually block two real violations (unused import, then an unformatted file) before a clean commit landed. **Not verified: CI running green on a real push** — the repo has no git remote configured, so the workflow exists but has never executed; see backlog action item 5. Frontend re-confirmed unmodified (lint/typecheck/build all pass).
 **Goal:** Stand up the repo, dev environment, and architecture decisions as code — same goal as the original Phase 1, rebuilt from scratch since the old code was discarded, but **not re-deciding what's already decided** (see the note at the top of this file).
 **Deliverables:**
 - FastAPI app skeleton, `pyproject.toml`, Docker Compose (Postgres+pgvector), pre-commit, lint/format config
