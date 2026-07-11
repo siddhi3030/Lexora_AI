@@ -1,0 +1,23 @@
+#!/bin/sh
+# Lexora pre-commit gate: a commit that fails lint, format, or typecheck must not land.
+# Wired via `git config core.hooksPath .githooks` (done automatically by
+# frontend's npm `prepare` script on install).
+set -e
+
+cd "$(git rev-parse --show-toplevel)/frontend"
+
+if [ ! -d node_modules ]; then
+  echo "pre-commit: frontend/node_modules missing — run 'npm install' in frontend/ first." >&2
+  exit 1
+fi
+
+echo "pre-commit: eslint"
+npm run --silent lint
+
+echo "pre-commit: prettier --check"
+npm run --silent format:check
+
+echo "pre-commit: tsc -b"
+npm run --silent typecheck
+
+echo "pre-commit: OK"
