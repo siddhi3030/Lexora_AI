@@ -4,7 +4,9 @@
 # frontend's npm `prepare` script on install).
 set -e
 
-cd "$(git rev-parse --show-toplevel)/frontend"
+ROOT="$(git rev-parse --show-toplevel)"
+
+cd "$ROOT/frontend"
 
 if [ ! -d node_modules ]; then
   echo "pre-commit: frontend/node_modules missing — run 'npm install' in frontend/ first." >&2
@@ -19,5 +21,23 @@ npm run --silent format:check
 
 echo "pre-commit: tsc -b"
 npm run --silent typecheck
+
+if [ -d "$ROOT/backend" ]; then
+  cd "$ROOT/backend"
+
+  if ! command -v uv >/dev/null 2>&1; then
+    echo "pre-commit: backend/ exists but 'uv' is not installed — install uv to run backend checks." >&2
+    exit 1
+  fi
+
+  echo "pre-commit: ruff check"
+  uv run --quiet ruff check .
+
+  echo "pre-commit: ruff format --check"
+  uv run --quiet ruff format --check .
+
+  echo "pre-commit: mypy"
+  uv run --quiet mypy app
+fi
 
 echo "pre-commit: OK"
