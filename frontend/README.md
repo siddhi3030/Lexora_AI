@@ -56,13 +56,22 @@ in `index.html`.
 
 ```
 src/
+  types/
+    answer.ts           # TS mirror of the answer-object contract (04_ANSWER_SCHEMA) — do not camelCase
+  mock/
+    mockAnswers.ts      # 3 fabricated answers (deposit / refund / escalation)
+    answerService.ts    # (query) => Promise<AnswerObject> with mock latency — Phase 9 swaps the body
   components/
     SealIcon.tsx        # teal verified-seal SVG motif
-    layout/
-      AppLayout.tsx     # masthead + <main><Outlet/></main>
-      Masthead.tsx      # wordmark + seal + tagline, right-aligned build note
+    layout/             # AppLayout (masthead + outlet), Masthead
+    query/QueryInput.tsx        # controlled textarea + hint + submit
+    answer/AnswerCard.tsx       # composes the pieces below
+    answer/JurisdictionBadge.tsx / ConfidenceMeter.tsx / SourceCard.tsx
+    answer/LimitationsList.tsx / NextSteps.tsx / DisclaimerFooter.tsx
+    answer/EscalationNotice.tsx # minimal Phase 2 escalation rendering
+    feedback/LoadingState.tsx / EmptyState.tsx
   routes/
-    HomePage.tsx        # placeholder — Phase 2 (query/answer UI) lands here
+    HomePage.tsx        # query → loading → answer state machine
   styles/
     tokens.css          # design tokens (single source of truth)
     global.css          # reset + base element styles, token-driven
@@ -71,3 +80,19 @@ src/
 
 Routing uses `react-router`'s `createBrowserRouter`; Phase 3 flows nest under
 the `AppLayout` route.
+
+## Mock scenarios (Phase 2)
+
+All answers come from `src/mock/` — fabricated content, labelled as such in
+the UI. Keyword routing on the query text picks the scenario:
+
+| Keywords                                              | Scenario                                              |
+| ----------------------------------------------------- | ----------------------------------------------------- |
+| deposit, landlord, tenant, rent, lease                | Maharashtra security deposit (medium risk, 2 sources) |
+| refund, defect, consumer, product, online, order      | Karnataka consumer protection (low risk, 3 sources)   |
+| criminal, arrest, summons, fir, divorce, tax, visa, … | Escalation (high risk, `escalation_required: true`)   |
+| anything else                                         | security-deposit answer (default)                     |
+
+The empty state's three example chips map 1:1 to these scenarios, and
+`/?q=your+query` pre-fills and auto-submits (handy for dev and headless
+screenshots).

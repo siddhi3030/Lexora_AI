@@ -10,7 +10,10 @@
 
 1. **Design token values are provisional** (see action item 1) — derived from the documented palette description ("cool paper, deep indigo ink, turmeric gold, teal seal"), not extracted from the mockup. Swap-in is a values-only edit to `frontend/src/styles/tokens.css`; components reference tokens exclusively.
 2. **Font loading assumed to be Google Fonts `<link>`** — the mockup's actual font-import mechanism is unknown (file missing); `index.html` uses the standard Google Fonts v2 `<link>`. Verify against the mockup when available. Runtime network dependency on fonts.googleapis.com (free, fits $0 budget; local fallback stacks defined in tokens.css).
-3. **Masthead copy invented as placeholder** — tagline "Jurisdiction-aware legal information · India" and build note "Phase 1 · Foundation / Build v0.1" need confirmation against the mockup's actual copy.
+3. **Masthead copy invented as placeholder** — tagline "Jurisdiction-aware legal information · India" and build note (now "Phase 2 · Mock data / Build v0.2") need confirmation against the mockup's actual copy.
+4. **(Phase 2) `SourceKind` union is partially inferred** — the schema doc only shows `"statute"` by example; `judgment` / `gazette_notification` / `agency_guidance` come from `03_INDIA_SOURCE_MAP.md`'s source hierarchy. Confirm the enum when Phase 7 locks the backend's structured-output contract.
+5. **(Phase 2) `NextSteps` buttons are intentionally inert** — real actions arrive with the draft-letter flow (Phase 3) and live backend (Phase 9).
+6. **(Phase 2) Answer components render mock content only** — a "mock data" notice shows above the card; keep it until Phase 9 swaps `answerService` for real fetches.
 
 ## Review cadence
 

@@ -24,12 +24,13 @@
 ---
 
 ## Phase 2 — Core Answer Experience (mock data)
+**Status: built & verified 2026-07-11.** All three mock scenarios (deposit / consumer-refund / escalation) visually checked; compile-time schema enforcement proven with a deliberate field-typo test. Escalation UI is the minimal Phase 2 path — the dedicated screen is Phase 3.
 **Goal:** The actual query → sourced-answer flow as real, reusable, typed components — driven by mock data, not a live backend.
 **Deliverables:**
-- `QueryInput` component
-- `AnswerCard` component: jurisdiction badge, summary, source cards with the seal icon, confidence meter, limitations, next-step buttons, disclaimer
-- A typed mock-data layer implementing the `04_ANSWER_SCHEMA_AND_PROMPTS.md` schema as TypeScript interfaces — this typing is what makes real backend integration in Phase 9 a drop-in, not a rewrite
-- Loading and empty states
+- [x] `QueryInput` component (controlled, disabled while loading, hint text)
+- [x] `AnswerCard` composed of `JurisdictionBadge`, `SourceCard`, `ConfidenceMeter`, `LimitationsList`, `NextSteps`, `DisclaimerFooter` (risk-tiered), minimal `EscalationNotice`
+- [x] Typed mock-data layer: `types/answer.ts` mirrors the schema exactly (snake_case, no `any`, unions for confidence/risk/kind); 3 mock answers via keyword-routed `answerService`
+- [x] Loading and empty states (empty state = scope-setting intro + example chips that trigger each scenario)
 **Exit criteria:** submitting a query renders a fully populated answer card from mock data, matching the schema field-for-field; TypeScript enforces the schema shape at compile time.
 **Relevant files:** `04_ANSWER_SCHEMA_AND_PROMPTS.md`
 **Relevant Claude app:** Claude Code (VS Code).

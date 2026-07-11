@@ -13,9 +13,9 @@ export function Masthead() {
           </div>
         </div>
         <p className={styles.buildNote}>
-          Phase 1 · Foundation
+          Phase 2 · Mock data
           <br />
-          Build v0.1
+          Build v0.2
         </p>
       </div>
     </header>
