@@ -1,10 +1,12 @@
 # Lexora — Backend
 
-FastAPI backend for Lexora. Phases 4–6 of the UI-first roadmap — see
+FastAPI backend for Lexora. Phases 4–7 of the UI-first roadmap — see
 `../docs/project-context/02_ROADMAP_PHASES.md`. Phase 4 is the app
 skeleton + health check; Phase 5 adds the India source ingestion pipeline
-(`ingestion/`); Phase 6 adds hybrid retrieval (`retrieval/`). No generation
-logic yet (that's Phase 7).
+(`ingestion/`); Phase 6 adds hybrid retrieval (`retrieval/`); Phase 7 adds
+real LLM generation with a citation-verification gate (`generation/`). No
+HTTP endpoint wires `generation.pipeline.generate()` up yet — that's
+Phase 9's job, once Phase 8's safety layer exists to gate it.
 
 ## Architecture decisions
 
@@ -18,6 +20,7 @@ the code that needed them landed:
 - [0004](docs/adr/0004-hosting-local-docker-compose-only.md) — hosting: N/A, local Docker Compose only
 - [0005](docs/adr/0005-embedding-reranker-models.md) — embedding/reranker models: `BAAI/bge-small-en-v1.5` + `cross-encoder/ms-marco-MiniLM-L-6-v2`, benchmarked for real on this machine (Phase 6)
 - [0006](docs/adr/0006-abstention-threshold.md) — retrieval abstention threshold (`-8.0`), derived from real reranker score samples on this corpus (Phase 6)
+- [0007](docs/adr/0007-generation-no-langchain-wrapper.md) — generation layer uses direct provider calls, not LangChain/LangGraph, refining ADR-002 per the Phase 7 kickoff's explicit instruction (Phase 7)
 
 ## Local setup (without Docker)
 
@@ -27,7 +30,7 @@ Requires [`uv`](https://docs.astral.sh/uv/) (manages Python 3.12 automatically
 ```sh
 cd backend
 uv sync --all-groups     # installs deps + dev tools into .venv
-cp .env.example .env     # fill in API keys only when Phase 7 needs them
+cp .env.example .env     # fill in GEMINI_API_KEY / GROQ_API_KEY — generation/ needs both
 uv run uvicorn app.main:app --reload   # http://localhost:8000
 ```
 
@@ -148,6 +151,60 @@ before loading either model — the default Hugging Face fast-download
 backend caused a hard crash (SIGKILL) on first load on this machine during
 Phase 6; disabling it fixed the problem immediately.
 
+## Generation layer (Phase 7)
+
+Turns a real retrieved-and-ranked result set (Phase 6) into a real
+`StandardAnswer` or `EscalationAnswer` — the exact frontend contract from
+`docs/project-context/04_ANSWER_SCHEMA_AND_PROMPTS.md`, unchanged. No
+LangChain/LangGraph (ADR-007) — a plain, linear, fully-testable pipeline.
+
+```python
+from ingestion.db import get_session
+from generation.pipeline import generate
+
+session = get_session()
+outcome = generate("Can my employer deduct my pay for damaged goods, in Mumbai?", session)
+
+match outcome.kind:
+    case "needs_state":
+        ...  # re-run with a picked state, mirrors the frontend's StatePicker flow
+    case "abstained":
+        ...  # outcome.abstain_reason
+    case "answer":
+        outcome.answer  # StandardAnswer | EscalationAnswer
+```
+
+**Pipeline order** (state → scope → retrieval → generation): state
+ambiguity is checked first with a direct port of the frontend's
+`detectState` heuristic (`generation/state.py`) — same state/city list,
+same logic, so the backend never disagrees with the UI about when a
+state is "clear from the query." Then a rule-based scope classifier
+(`generation/scope.py`) — the actual code enforcement
+`06_COMPLIANCE_SAFETY_CHECKLIST.md` requires: out-of-scope queries
+(family/immigration/tax/bankruptcy/criminal) get `escalation_required`
+forced to `true` **before any LLM is called**, via a fully deterministic,
+template-based `EscalationAnswer` (`generation/escalation.py`) — the
+model never sees or decides that field. Only then does retrieval run;
+if Phase 6 abstains, generation is skipped entirely.
+
+**The model never invents citation metadata.** `sources[].kind/title/
+publisher/url` are pulled directly from the real retrieved chunk/document
+rows — the LLM only picks which text span to quote
+(`generation/model_content.py`'s reduced `ModelGeneratedContent` schema,
+not the full answer object). Every `quoted_passage` is then checked by
+`generation/citation_gate.py` — a normalized substring match against the
+*real* retrieved chunk text — before an answer is allowed to ship. A
+failure triggers one bounded regeneration attempt with the specific bad
+quote named; if it still fails, the pipeline abstains
+(`citation_verification_failed`) rather than ship an unverified quote.
+
+**Providers**: Gemini primary, Groq fast/fallback (`generation/
+providers.py`), behind a plain `LLMProvider` protocol — swapping which is
+primary is a one-line change in `default_providers()`. Both use native
+structured-output enforcement, not regex-scraped JSON. `GEMINI_API_KEY`
+and `GROQ_API_KEY` are required — `generate()` raises `MissingAPIKeyError`
+immediately if either is unset, never silently degrades.
+
 ## Structure
 
 ```
@@ -171,14 +228,28 @@ retrieval/
   dense.py             # pgvector cosine-similarity search
   lexical.py            # Postgres full-text search + citation-exact-match lookup
   fusion.py              # Reciprocal Rank Fusion
-  pipeline.py              # hybrid_search: fusion + rerank + abstention, Phase 7's entrypoint
+  pipeline.py              # hybrid_search: fusion + rerank + abstention — generation/ calls this directly
   gold_queries.py           # 21-query hand-verified India gold set
   eval.py                    # Recall@k / MRR / nDCG harness, dense-only vs. lexical-only vs. hybrid
+generation/
+  schema_models.py    # Pydantic mirror of frontend/src/types/answer.ts, field-for-field
+  model_content.py     # reduced schema the LLM actually fills (no citation metadata, no union)
+  providers.py           # Gemini/Groq provider abstraction, native structured output
+  prompts.py               # system + developer prompts
+  scope.py                   # rule-based issue_tags + escalation enforcement (no LLM)
+  state.py                     # state-ambiguity pre-flight (port of the frontend's detectState)
+  citation_gate.py               # THE quote-and-cite validation gate
+  escalation.py                    # deterministic EscalationAnswer builder (no LLM)
+  pipeline.py                        # generate(): the full orchestration, GenerationOutcome out
 tests/
   test_health.py     # real passing test against the health endpoint
   test_statute_parser.py  # synthetic-Act unit tests for the parser's edge cases
   test_chunker.py          # sub-section splitting + footnote stripping
-docs/adr/         # 4 resolved Architecture Decision Records
+  test_citation_gate.py     # genuine/fabricated/unknown-source_id quote verification
+  test_scope.py               # escalation forcing, in-scope classification, priority ordering
+  test_state.py                 # state/city detection parity with the frontend heuristic
+  test_escalation.py              # deterministic EscalationAnswer shape + tone
+docs/adr/         # 7 resolved Architecture Decision Records
 db/init.sql       # enables the pgvector extension on first container boot
 Dockerfile        # uv-based, multi-layer for dependency caching
 docker-compose.yml

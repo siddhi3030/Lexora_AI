@@ -108,6 +108,23 @@ type LexoraAnswer = StandardAnswer | EscalationAnswer;
 
 **What's decided vs. still open:** this shape is locked — Phase 3's escalation UI should build against it directly. What's still genuinely Phase 7/8 work: the actual classifier logic that decides `reason`, writes `message`, and picks which `resources` apply to a given query/state.
 
+## GenerationOutcome wrapper (resolved 2026-07-14, backend-internal — not a schema change)
+
+Phase 3's frontend already builds a state-capture flow (`StatePicker`), but it was never part of `LexoraAnswer` — `QueryPlan` (`{kind: 'ready'} | {kind: 'needs_state'} | {kind: 'will_fail'}`) is a pre-generation, client-side gate resolved *before* any answer is requested at all. Inspecting the actual Phase 3 code (not just this doc) confirmed that architecture, and the `StandardAnswer | EscalationAnswer` union stays exactly as locked above — **no third answer shape was added.**
+
+Phase 7's real backend mirrors that same pre-generation-gate architecture instead of inventing a new answer variant. `GenerationOutcome` is the Python-side (Pydantic) wrapper `generation/pipeline.py` returns; Phase 9's API layer unwraps it, and the `"answer"` branch's payload is exactly a `LexoraAnswer` — the frontend contract doesn't change:
+
+```typescript
+type GenerationOutcome =
+  | { kind: "needs_state" }
+  | { kind: "abstained"; abstain_reason: "insufficient_retrieval_confidence" | "no_candidates_retrieved" | "citation_verification_failed" }
+  | { kind: "answer"; answer: LexoraAnswer };  // LexoraAnswer = StandardAnswer | EscalationAnswer, unchanged
+```
+
+`abstain_reason`'s first two values are Phase 6's own (`retrieval/pipeline.py`'s `SearchResponse.abstain_reason`), reused verbatim. **`citation_verification_failed` was added during Phase 7 implementation, not present when this addendum was first written** — flagged here rather than silently expanding the type: it covers the case where the citation validation gate (`generation/citation_gate.py`) rejects every regeneration attempt (a real quote-vs-source mismatch, not a retrieval-confidence problem), and the pipeline abstains rather than ship an unverified quote. `needs_state` carries no extra payload — same as the frontend mock's `{kind: 'needs_state'}`, since the caller already has the original query and just needs to re-run it once a state is picked.
+
+**Ordering, so the two short-circuits don't fight each other:** state-ambiguity check runs first (mirrors the frontend checking state before ever fetching an answer), then retrieval, then the abstention check on retrieval's results, then — only if both gates pass — generation. `escalation_required` is never decided by this wrapper or by the model; it's forced by code from a rule-based `issue_tags` scope classifier per `06_COMPLIANCE_SAFETY_CHECKLIST.md`, independent of `GenerationOutcome`'s own three branches (an out-of-scope query still produces `{kind: "answer", answer: <EscalationAnswer>}`, not a fourth `GenerationOutcome` kind).
+
 
 
 ```
