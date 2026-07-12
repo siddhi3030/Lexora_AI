@@ -29,3 +29,32 @@ def test_unknown_reason_falls_back_to_a_valid_message() -> None:
         reason="insufficient_information", issue_tags=["unclassified"], state="Kerala"
     )
     assert answer.escalation.message  # non-empty, didn't crash on an unmapped reason
+
+
+def test_verified_state_gets_its_slsa_resource_before_commercial_referral() -> None:
+    """Delhi/Karnataka/Maharashtra have a verified real SLSA entry (Phase 8)."""
+    answer = build_escalation_answer(
+        reason="out_of_scope_practice_area", issue_tags=["family_law"], state="Karnataka"
+    )
+    names = [r.name for r in answer.escalation.resources]
+    assert any("Karnataka State Legal Services Authority" in n for n in names)
+    types = [r.type for r in answer.escalation.resources]
+    assert types[-1] == "licensed_counsel_referral"  # commercial referral still comes last
+
+
+def test_unverified_state_gets_no_fabricated_slsa_resource() -> None:
+    """No real SLSA contact was verified for Kerala — the list stays honestly partial,
+    not filled in with an invented state resource."""
+    answer = build_escalation_answer(
+        reason="insufficient_information", issue_tags=["unclassified"], state="Kerala"
+    )
+    names = [r.name for r in answer.escalation.resources]
+    assert not any("Kerala" in n for n in names)
+
+
+def test_no_state_gets_no_state_slsa_resource() -> None:
+    answer = build_escalation_answer(
+        reason="out_of_scope_practice_area", issue_tags=["family_law"], state=None
+    )
+    types = [r.type for r in answer.escalation.resources]
+    assert types.count("legal_aid") == 2  # DLSA + NALSA helpline only, no state SLSA

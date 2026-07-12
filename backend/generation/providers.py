@@ -68,6 +68,7 @@ class GenerationRequest:
 
 class LLMProvider(Protocol):
     name: str
+    model: str
 
     def generate(self, request: GenerationRequest, schema: type[BaseModel]) -> str:
         """Returns raw JSON text conforming to `schema` (validation happens in the caller)."""
