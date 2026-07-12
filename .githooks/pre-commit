@@ -37,7 +37,7 @@ if [ -d "$ROOT/backend" ]; then
   uv run --quiet ruff format --check .
 
   echo "pre-commit: mypy"
-  uv run --quiet mypy app
+  uv run --quiet mypy app ingestion
 fi
 
 echo "pre-commit: OK"
