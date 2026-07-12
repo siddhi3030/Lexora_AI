@@ -74,7 +74,7 @@ The user has a hard $0 budget for this build, and does not need or want deployme
 
 ## Open ADRs to finalize in Phase 1
 
-- [x] LangChain vs. LlamaIndex vs. both — **resolved:** LlamaIndex for ingestion/retrieval, LangChain/LangGraph for the agent/generation layer (ADR-002, confirmed 2026-07-10)
+- [x] LangChain vs. LlamaIndex vs. both — **resolved:** LlamaIndex for ingestion/retrieval, LangChain/LangGraph for the agent/generation layer (ADR-002, confirmed 2026-07-10). **Refined in Phase 7 (ADR-007, 2026-07-12):** generation actually uses direct Gemini/Groq provider calls, not LangChain/LangGraph — audit-reproducibility on the citation-validation path won out over agent-framework convenience, consistent with the reasoning ADR-002 was confirmed under in the first place. LlamaIndex for retrieval is unaffected.
 - [ ] Specific reranker model/vendor — open-source/local is locked (see budget constraint above); exact model choice deferred to Phase 3
 - [x] Hosting target — **resolved: N/A, local-only, deferred** (see budget constraint above)
 - [x] LLM vendor(s) for generation and embeddings — **resolved:** Gemini (primary) + Groq (fast/fallback) for generation, local open-source for embeddings/reranker (see budget constraint above)
