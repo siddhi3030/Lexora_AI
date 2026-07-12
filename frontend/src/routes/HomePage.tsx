@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { submitQuery } from '../api/answerService';
 import { AnswerCard } from '../components/answer/AnswerCard';
+import { ConsentNotice } from '../components/consent/ConsentNotice';
 import { EmptyState } from '../components/feedback/EmptyState';
 import { ErrorState } from '../components/feedback/ErrorState';
 import { LoadingState } from '../components/feedback/LoadingState';
@@ -8,16 +10,34 @@ import { QueryInput } from '../components/query/QueryInput';
 import { StatePicker } from '../components/query/StatePicker';
 import { fetchMockAnswer, planQuery } from '../mock/answerService';
 import { detectState } from '../mock/indianStates';
-import type { LexoraAnswer } from '../types/answer';
+import type { AbstainReason, GenerationOutcome, LexoraAnswer } from '../types/answer';
 import styles from './HomePage.module.css';
 
-type Phase = 'idle' | 'awaiting_state' | 'loading' | 'answered' | 'error';
+/**
+ * Real backend is the default (Phase 9). `VITE_USE_MOCK_DATA=true` keeps the
+ * Phase 2/3 mock path available for offline component work — see
+ * frontend/README.md. The mock path never needs consent (it never calls a
+ * real LLM provider) or the real state-capture semantics; everything below
+ * that branches on `USE_MOCK` exists only to keep that dev path alive.
+ */
+const USE_MOCK = import.meta.env.VITE_USE_MOCK_DATA === 'true';
+
+const CONSENT_KEY = 'lexora_consent_ack';
+
+type Phase = 'idle' | 'awaiting_state' | 'loading' | 'answered' | 'abstained' | 'error';
 
 export function HomePage() {
   const [query, setQuery] = useState('');
   const [phase, setPhase] = useState<Phase>('idle');
   const [answer, setAnswer] = useState<LexoraAnswer | null>(null);
+  const [abstainReason, setAbstainReason] = useState<AbstainReason | null>(null);
   const [loadingStateName, setLoadingStateName] = useState<string | null>(null);
+  const [consented, setConsented] = useState(
+    () => USE_MOCK || sessionStorage.getItem(CONSENT_KEY) === 'true',
+  );
+  // Holds a query that was submitted before consent was acknowledged, so it
+  // can run the moment ConsentNotice's callback fires.
+  const [pendingQuery, setPendingQuery] = useState<{ query: string; state?: string } | null>(null);
   const [searchParams] = useSearchParams();
   const autoSubmitted = useRef(false);
   // Captured at submit time so edits to the textarea while the picker or a
@@ -26,12 +46,31 @@ export function HomePage() {
 
   const run = (q: string, stateOverride?: string) => {
     lastRun.current = { query: q, state: stateOverride };
-    setLoadingStateName(stateOverride ?? detectState(q));
+    setLoadingStateName(stateOverride ?? (USE_MOCK ? detectState(q) : null));
     setPhase('loading');
     setAnswer(null);
-    fetchMockAnswer(q, stateOverride)
-      .then((result) => {
-        setAnswer(result);
+    setAbstainReason(null);
+
+    const outcomePromise: Promise<GenerationOutcome> = USE_MOCK
+      ? fetchMockAnswer(q, stateOverride).then((a) => ({
+          kind: 'answer',
+          abstain_reason: null,
+          answer: a,
+        }))
+      : submitQuery(q, { consentConfirmed: true, stateOverride });
+
+    outcomePromise
+      .then((outcome) => {
+        if (outcome.kind === 'needs_state') {
+          setPhase('awaiting_state');
+          return;
+        }
+        if (outcome.kind === 'abstained') {
+          setAbstainReason(outcome.abstain_reason);
+          setPhase('abstained');
+          return;
+        }
+        setAnswer(outcome.answer);
         setPhase('answered');
       })
       .catch(() => {
@@ -40,14 +79,35 @@ export function HomePage() {
   };
 
   const submit = (q: string) => {
-    const plan = planQuery(q);
-    if (plan.kind === 'needs_state') {
-      lastRun.current = { query: q };
-      setAnswer(null);
-      setPhase('awaiting_state');
+    if (USE_MOCK) {
+      const plan = planQuery(q);
+      if (plan.kind === 'needs_state') {
+        lastRun.current = { query: q };
+        setAnswer(null);
+        setPhase('awaiting_state');
+        return;
+      }
+      run(q);
+      return;
+    }
+
+    // Real path: the backend's state check is authoritative and free (no
+    // LLM call) — just send the query and let `needs_state` come back if
+    // it's ambiguous, rather than guessing client-side first.
+    if (!consented) {
+      setPendingQuery({ query: q });
       return;
     }
     run(q);
+  };
+
+  const handleConsentAcknowledge = () => {
+    sessionStorage.setItem(CONSENT_KEY, 'true');
+    setConsented(true);
+    if (pendingQuery) {
+      run(pendingQuery.query, pendingQuery.state);
+      setPendingQuery(null);
+    }
   };
 
   const handleExample = (example: string) => {
@@ -69,6 +129,8 @@ export function HomePage() {
 
   return (
     <div className={styles.flow}>
+      {pendingQuery && !consented && <ConsentNotice onAcknowledge={handleConsentAcknowledge} />}
+
       <QueryInput
         value={query}
         onChange={setQuery}
@@ -81,14 +143,23 @@ export function HomePage() {
         <StatePicker onPick={(state) => run(lastRun.current.query, state)} />
       )}
       {phase === 'loading' && <LoadingState state={loadingStateName} />}
+      {phase === 'abstained' && (
+        <ErrorState
+          variant="abstained"
+          abstainReason={abstainReason ?? undefined}
+          onRetry={() => run(lastRun.current.query, lastRun.current.state)}
+        />
+      )}
       {phase === 'error' && (
         <ErrorState onRetry={() => run(lastRun.current.query, lastRun.current.state)} />
       )}
       {phase === 'answered' && answer && (
         <div>
-          <p className={styles.mockNotice}>
-            Mock data · {answer.answer_id} · not real legal content
-          </p>
+          {USE_MOCK && (
+            <p className={styles.mockNotice}>
+              Mock data · {answer.answer_id} · not real legal content
+            </p>
+          )}
           <AnswerCard answer={answer} />
         </div>
       )}

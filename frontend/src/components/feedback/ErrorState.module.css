@@ -5,11 +5,20 @@
   padding: 20px 24px;
 }
 
+.card[data-variant='abstained'] {
+  background: var(--gold-bg);
+  border-color: var(--gold);
+}
+
 .heading {
   font-size: 14.5px;
   font-weight: 600;
   color: var(--risk);
   margin-bottom: 6px;
+}
+
+.card[data-variant='abstained'] .heading {
+  color: var(--gold);
 }
 
 .text {
@@ -33,5 +42,15 @@
 
 .retry:hover {
   background: var(--risk);
+  color: #fff;
+}
+
+.card[data-variant='abstained'] .retry {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.card[data-variant='abstained'] .retry:hover {
+  background: var(--gold);
   color: #fff;
 }

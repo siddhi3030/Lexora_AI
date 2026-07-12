@@ -1,14 +1,14 @@
 """
-App factory. Phase 4 scope is the skeleton + health check only — real
-routers (query, sources, drafting) land in Phase 9 once generation (Phase 7)
-and safety (Phase 8) exist to back them.
+App factory. Phase 9 fills in the real query route on top of Phase 4's
+skeleton + health check, now that generation (Phase 7) and safety
+(Phase 8) exist to back it.
 """
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
-from app.routers import health
+from app.routers import health, query
 
 
 def create_app() -> FastAPI:
@@ -24,6 +24,7 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(health.router)
+    app.include_router(query.router)
 
     return app
 

@@ -1,12 +1,14 @@
 # Lexora — Backend
 
-FastAPI backend for Lexora. Phases 4–7 of the UI-first roadmap — see
+FastAPI backend for Lexora. Phases 4–9 of the UI-first roadmap — see
 `../docs/project-context/02_ROADMAP_PHASES.md`. Phase 4 is the app
 skeleton + health check; Phase 5 adds the India source ingestion pipeline
 (`ingestion/`); Phase 6 adds hybrid retrieval (`retrieval/`); Phase 7 adds
-real LLM generation with a citation-verification gate (`generation/`). No
-HTTP endpoint wires `generation.pipeline.generate()` up yet — that's
-Phase 9's job, once Phase 8's safety layer exists to gate it.
+real LLM generation with a citation-verification gate (`generation/`);
+Phase 8 wraps it in DPDP consent + audit logging + prompt-injection
+defense; Phase 9 wires all of it up behind a real `POST /api/query`
+endpoint that the real frontend calls — see the repo-root `README.md` for
+running both services together.
 
 ## Architecture decisions
 
@@ -50,6 +52,15 @@ Brings up:
 
 `docker compose down -v` to also drop the database volume.
 
+**First build is CPU-only, but not tiny.** `pyproject.toml`'s
+`[tool.uv.sources]`/`[[tool.uv.index]]` pin `torch` to
+`download.pytorch.org/whl/cpu` — without it, `uv sync` on Linux resolves
+`sentence-transformers`' transitive `torch` dependency to the default
+CUDA-enabled wheel, pulling several GB of `nvidia-cublas`/`cudnn`/etc that
+this project never uses (found for real building the image in Phase 9,
+not anticipated up front). The image is still ~1.7GB (torch CPU +
+transformers + scipy/sklearn), just not the 5-8GB+ a CUDA build would be.
+
 ## Scripts / commands
 
 | Command                          | What it does                          |
@@ -65,9 +76,36 @@ Brings up:
 
 `CORS_ALLOWED_ORIGINS` (see `.env.example`) defaults to
 `http://localhost:5173` — the Vite dev server's default port
-(`frontend/vite.config.ts` sets no override). No real endpoints are wired
-into the frontend yet (that's Phase 9); this phase only proves the CORS
-config doesn't block that integration later.
+(`frontend/vite.config.ts` sets no override). Confirmed for real in Phase 9
+with an actual `Origin: http://localhost:5173` preflight request against
+the running container, not just by reading the config.
+
+## Query endpoint (Phase 9)
+
+`POST /api/query` is the one real endpoint the frontend calls — it's a
+thin translation layer over `generation.pipeline.generate()` (Phases 6-8
+do all the real work; this route adds no logic beyond request/response
+shape and turning a `ConsentRequiredError` into a 403).
+
+```sh
+curl -X POST http://localhost:8000/api/query \
+  -H "Content-Type: application/json" \
+  -d '{"query": "How often must my employer pay my wages, I work in Mumbai?", "consent_confirmed": true}'
+```
+
+Request body:
+
+| Field                | Type            | Notes                                                              |
+| --------------------- | ---------------- | -------------------------------------------------------------------- |
+| `query`                | `string`          | 1-4000 chars                                                          |
+| `consent_confirmed`     | `boolean` (default `false`) | Must be `true` before the request can reach Gemini/Groq (`generation/consent.py`) — a request without it gets a `403` before any provider call, never a silent fallback |
+| `state_override`         | `string \| null`  | Set on the follow-up request after the user answers the state-capture picker |
+
+Response body is `GenerationOutcome`
+(`generation/schema_models.py`, mirrored in
+`frontend/src/types/answer.ts`): `{"kind": "needs_state"}` |
+`{"kind": "abstained", "abstain_reason": ...}` |
+`{"kind": "answer", "answer": StandardAnswer | EscalationAnswer}`.
 
 ## Ingestion pipeline (Phase 5)
 
@@ -211,8 +249,10 @@ immediately if either is unset, never silently degrades.
 app/
   main.py        # app factory: FastAPI instance, CORS middleware, router registration
   config.py       # pydantic-settings: DATABASE_URL, API keys, CORS origins
+  deps.py          # get_db(): request-scoped sync DB session dependency
   routers/
-    health.py     # GET /health — the only real endpoint this phase
+    health.py     # GET /health
+    query.py        # POST /api/query — the real endpoint (Phase 9)
 ingestion/
   sources.py       # registry: the 3 in-scope Acts, citations, dates, practice areas
   statute_parser.py  # section-aware parser (TOC ground truth + sequential anchor match)
@@ -239,8 +279,11 @@ generation/
   scope.py                   # rule-based issue_tags + escalation enforcement (no LLM)
   state.py                     # state-ambiguity pre-flight (port of the frontend's detectState)
   citation_gate.py               # THE quote-and-cite validation gate
-  escalation.py                    # deterministic EscalationAnswer builder (no LLM)
-  pipeline.py                        # generate(): the full orchestration, GenerationOutcome out
+  escalation.py                    # deterministic EscalationAnswer builder (no LLM), real NALSA/SLSA resources
+  consent.py                         # DPDP consent gate: require_consent() before any LLM call (Phase 8)
+  injection_defense.py                 # prompt-delimiting + heuristic injection detector (Phase 8)
+  audit.py                               # structured JSON-lines audit log, PII redaction, retention (Phase 8)
+  pipeline.py                              # generate(): the full orchestration, GenerationOutcome out
 tests/
   test_health.py     # real passing test against the health endpoint
   test_statute_parser.py  # synthetic-Act unit tests for the parser's edge cases

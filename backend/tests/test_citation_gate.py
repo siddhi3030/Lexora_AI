@@ -50,3 +50,25 @@ def test_quote_verification_tolerates_whitespace_and_smart_quote_drift() -> None
 def test_empty_quote_list_is_not_verified() -> None:
     """No quotes at all must not count as a passing (vacuously-true) result."""
     assert all_verified([]) is False
+
+
+def test_quote_tolerates_amendment_bracket_markers_stripped_by_the_model() -> None:
+    """Real failure found running Phase 9's live end-to-end verification: a real chunk
+    reads '...any railway, factory or 1[industrial or other establishment] upon...'
+    (the '1[...]' marks text inserted by amendment footnote 1, per
+    ingestion/chunker.py's docstring and backlog L2) — Groq consistently quoted the
+    words without the marker, a faithful quote of the real text that the gate was
+    wrongly rejecting as unverifiable."""
+    source_text = (
+        "The wages of every person employed upon or in any railway, factory or "
+        "1[industrial or other establishment] upon or in which less than one thousand "
+        "persons are employed, shall be paid before expiry of the seventh day"
+    )
+    quote = ModelQuote(
+        source_id="src_1",
+        quoted_passage=(
+            "any railway, factory or industrial or other establishment upon or in which"
+        ),
+    )
+    results = verify_quotes([quote], {"src_1": source_text}, query="test")
+    assert results[0].verified is True

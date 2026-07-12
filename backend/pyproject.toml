@@ -17,6 +17,7 @@ dependencies = [
     "sentence-transformers>=3.3",
     "google-genai>=1.0",
     "groq>=0.13",
+    "torch>=2.0",
 ]
 
 [dependency-groups]
@@ -32,6 +33,23 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["app"]
+
+# CPU-only torch (05_TECH_ARCHITECTURE.md: local embeddings/reranker must
+# be CPU-friendly, $0 budget, no cloud/GPU spend). Without this, `uv sync`
+# on Linux (the Docker image) resolves sentence-transformers' transitive
+# torch dependency to the default CUDA-enabled wheel, which drags in
+# nvidia-cublas/cudnn/cufft/etc — multiple GB of GPU libraries this
+# project never uses, discovered when a real `docker compose build`
+# (Phase 9) sat downloading them for the first time. macOS/host installs
+# are unaffected: PyPI only publishes CPU/MPS wheels for macOS anyway, so
+# this index is a no-op there and only changes resolution on Linux.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.ruff]
 line-length = 100

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { INDIAN_STATES } from '../../mock/indianStates';
+import { INDIAN_STATES } from '../../data/indianStates';
 import styles from './StatePicker.module.css';
 
 /**

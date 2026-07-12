@@ -81,3 +81,19 @@ export interface EscalationAnswer extends BaseAnswer {
 }
 
 export type LexoraAnswer = StandardAnswer | EscalationAnswer;
+
+/**
+ * Backend-internal response wrapper (04_ANSWER_SCHEMA_AND_PROMPTS.md's
+ * "GenerationOutcome wrapper" addendum, Python source of truth in
+ * generation/schema_models.py) — not a change to LexoraAnswer itself.
+ * `needs_state` and `abstained` carry no `answer`; the API always includes
+ * all three fields (nulling the unused ones) since it's a plain Pydantic
+ * model, not a discriminated union at the wire level — narrow on `kind`.
+ */
+export type AbstainReason =
+  'insufficient_retrieval_confidence' | 'no_candidates_retrieved' | 'citation_verification_failed';
+
+export type GenerationOutcome =
+  | { kind: 'needs_state'; abstain_reason: null; answer: null }
+  | { kind: 'abstained'; abstain_reason: AbstainReason; answer: null }
+  | { kind: 'answer'; abstain_reason: null; answer: LexoraAnswer };

@@ -5,8 +5,11 @@ import styles from './SourceCard.module.css';
 
 /**
  * Expandable per the Phase 3 deliverable: collapsed shows a two-line quote
- * excerpt; expanding reveals the full passage plus a view-source link
- * (placeholder internal:// URL until Phase 9 resolves real sources).
+ * excerpt; expanding reveals the full passage plus a view-source link.
+ * `source.url` is whatever the caller supplies — mock data uses a
+ * placeholder `internal://` URL, the real backend (Phase 9) supplies the
+ * real India Code PDF URL from the retrieved chunk; this component
+ * doesn't need to know which.
  *
  * secondary_commentary sources must be visibly secondary (schema doc):
  * they get no verified seal and carry an explicit tag instead.

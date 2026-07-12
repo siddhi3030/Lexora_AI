@@ -35,9 +35,9 @@ export function Masthead() {
         </div>
       </div>
       <p className={styles.buildNote}>
-        Prototype · UI concept
+        Local prototype
         <br />
-        No backend connected yet
+        Real backend, real sources
       </p>
     </header>
   );
