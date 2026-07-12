@@ -124,3 +124,50 @@ def test_parser_tolerates_period_only_heading_terminator() -> None:
     result = parse_statute(SAMPLE_ACT)
     section_1 = next(s for s in result.sections if s.number == "1")
     assert "Sample Act, 1999" in section_1.body
+
+
+# Regression sample for a real bug found while ingesting the Payment of
+# Wages Act in Phase 6: footnotes print at the bottom of a page, ahead of
+# the next page's real section heading in linear text-extraction order.
+# When a page's footnote count happens to reach the exact number of the
+# section the sequential scan is waiting for, sequential-number gating
+# alone isn't enough to reject it — five real sections (4, 6, 7, 8, 9) came
+# back completely empty because a same-numbered footnote was matched as the
+# section itself. Section 4 below reproduces this exactly: footnote "4."
+# appears first, textually before the real section 4 heading.
+FOOTNOTE_BEFORE_SECTION_ACT = """1
+
+THE FOOTNOTE ACT, 2001
+____________
+ARRANGEMENT OF SECTIONS
+____________
+SECTIONS
+1. Short title.
+2. Definitions.
+3. Rule.
+4. Real heading.
+2
+
+THE FOOTNOTE ACT, 2001
+ACT NO. 1 OF 2001
+[1st January, 2001.]
+
+An Act to regulate footnote things.
+
+It is hereby enacted as follows:--
+
+1. Short title.—This Act may be called the Footnote Act, 2001.
+2. Definitions.—In this Act, "thing" means anything.
+3. Rule.—Every person shall comply.
+4. The words "except Goa" omitted by Act 9 of 1970, s. 2.
+4. Real heading.—This is the actual substantive text of section 4.
+"""
+
+
+def test_footnote_numbered_same_as_awaited_section_is_not_mistaken_for_it() -> None:
+    result = parse_statute(FOOTNOTE_BEFORE_SECTION_ACT)
+    assert result.missing == []
+    assert result.is_complete
+    section_4 = next(s for s in result.sections if s.number == "4")
+    assert section_4.body.startswith("4. Real heading")
+    assert "omitted by Act 9 of 1970" not in section_4.body

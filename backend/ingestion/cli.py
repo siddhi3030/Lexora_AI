@@ -54,7 +54,8 @@ def ingest(
                 f"sections={len(outcome.parse.sections)}/{outcome.parse.expected_total} "
                 f"complete={outcome.parse.is_complete} "
                 f"chunks_inserted={outcome.chunks_inserted} "
-                f"chunks_skipped_duplicate={outcome.chunks_skipped_duplicate}"
+                f"chunks_skipped_duplicate={outcome.chunks_skipped_duplicate} "
+                f"chunks_deleted_stale={outcome.chunks_deleted_stale}"
             )
             if outcome.parse.missing:
                 typer.echo(f"  MISSING SECTIONS: {outcome.parse.missing}", err=True)

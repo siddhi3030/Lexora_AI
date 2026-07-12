@@ -7,8 +7,9 @@ fields the schema's minimal example doesn't show but this phase's exit
 criteria explicitly require (per-chunk citation + source_url for
 traceability, content hashes for dedup, supersedes for versioning).
 
-Embeddings are NOT populated in this phase (Phase 6 territory) — the
-column exists so Phase 6 is a backfill, not a migration.
+Embeddings were unpopulated through Phase 5 (Phase 6 territory) — Phase 6
+backfills this column via retrieval/embed.py rather than a schema
+migration, since the column already existed as NULL for every row.
 """
 
 from __future__ import annotations
@@ -20,9 +21,10 @@ from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Tex
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
-# Placeholder dimension — Phase 6 picks the actual embedding model; this
-# only needs to exist and stay nullable until then.
-EMBEDDING_DIM = 768
+# BAAI/bge-small-en-v1.5's native output dimension (Phase 6 model choice —
+# see backend/docs/adr/0005-embedding-reranker-models.md). Changed from the
+# Phase 5 placeholder of 768; safe because the column was 100% NULL.
+EMBEDDING_DIM = 384
 
 
 class Base(DeclarativeBase):

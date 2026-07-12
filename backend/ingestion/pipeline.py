@@ -16,6 +16,14 @@ Versioning model:
 - Chunk-level dedup is independent and hash-based (content + citation), so
   even within one document version, re-inserting identical chunk content
   is a skip, not a duplicate row.
+- Each run's chunk_id set for a document is authoritative for that
+  document: any existing chunk row under the same doc_id NOT produced by
+  this run is deleted. This matters whenever re-parsing changes chunking
+  boundaries (e.g. a section that used to yield one whole-section chunk
+  now correctly splits into sub-section chunks) — without this, the old
+  boundary's chunk would be orphaned rather than replaced, since it's
+  simply absent from the new run's output rather than content-changed
+  under the same chunk_id.
 """
 
 from __future__ import annotations
@@ -63,6 +71,7 @@ class IngestOutcome:
     is_new_document_version: bool
     chunks_inserted: int
     chunks_skipped_duplicate: int
+    chunks_deleted_stale: int
     parse: ParseResult
 
 
@@ -123,6 +132,7 @@ def ingest_act(session: Session, source: ActSource, *, use_cache: bool = True) -
 
     inserted = 0
     skipped = 0
+    seen_chunk_ids: set[str] = set()
 
     for section in parse.sections:
         for chunk in chunk_section(section):
@@ -130,6 +140,7 @@ def ingest_act(session: Session, source: ActSource, *, use_cache: bool = True) -
             if chunk.subsection_number:
                 suffix += f"-{chunk.subsection_number}"
             chunk_id = f"{doc.doc_id}::{suffix}"
+            seen_chunk_ids.add(chunk_id)
 
             citation = f"{source.act_short_title}, s. {chunk.section_number}"
             if chunk.subsection_number:
@@ -175,12 +186,30 @@ def ingest_act(session: Session, source: ActSource, *, use_cache: bool = True) -
             )
             inserted += 1
 
+    # Guard: an empty seen_chunk_ids means this run produced zero chunks —
+    # almost certainly a parse failure (e.g. a truncated/empty fetch), never
+    # a legitimate "this Act now has no sections". Never let that wipe an
+    # existing document's real chunks; surface it as an error instead.
+    if not seen_chunk_ids:
+        raise RuntimeError(
+            f"{source.act_short_title}: parse produced zero chunks — refusing to touch "
+            f"existing chunks for {doc.doc_id}. This is almost certainly a fetch/parse "
+            f"failure, not a real empty document."
+        )
+
+    stale = session.scalars(
+        select(Chunk).where(Chunk.doc_id == doc.doc_id, Chunk.chunk_id.not_in(seen_chunk_ids))
+    ).all()
+    for row in stale:
+        session.delete(row)
+
     session.commit()
 
     return IngestOutcome(
         slug=source.slug,
         doc_id=doc.doc_id,
         is_new_document_version=is_new_version,
+        chunks_deleted_stale=len(stale),
         chunks_inserted=inserted,
         chunks_skipped_duplicate=skipped,
         parse=parse,

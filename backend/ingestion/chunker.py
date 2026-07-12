@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from ingestion.statute_parser import Section
+from ingestion.statute_parser import FOOTNOTE_OPENING, Section
 
 # Only a top-level, sequentially-numbered "(1)", "(2)", ... run counts as
 # real sub-section structure — this avoids false splits on cross-references
@@ -44,14 +44,13 @@ _RULE_WORDS = re.compile(
 # like real sections but living inside a section's own body text (e.g.
 # "1. Subs. by Act 38 of 1982, s. 2 (w.e.f. 15-10-1982)."). statute_parser's
 # sequential anchor match keeps these from being mistaken for section
-# boundaries, but doesn't remove them from the body it slices out — left
-# alone, this editorial/amendment-history text would end up quoted as if it
-# were substantive rule text. Stripped here, line-by-line, before chunking.
+# boundaries (using the same FOOTNOTE_OPENING vocabulary), but a footnote
+# can still land *inside* an already-sliced section's body rather than at
+# its boundary — left alone, this editorial/amendment-history text would
+# end up quoted as if it were substantive rule text. Stripped here,
+# line-by-line, before chunking.
 _FOOTNOTE_LINE = re.compile(
-    r"(?m)^\s*\d{1,3}\*?\.\s+"
-    r"(Subs\.|Ins\.|Rep\.|Omitted\b|Added\b|Renumbered\b|Substituted\b|"
-    r"Explanation renumbered|The words? |The Act has been extended)"
-    r".*$",
+    r"(?m)^\s*\d{1,3}\*?\.\s+" + FOOTNOTE_OPENING + r".*$",
     re.IGNORECASE,
 )
 

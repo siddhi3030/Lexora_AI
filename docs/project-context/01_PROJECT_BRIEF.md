@@ -19,7 +19,7 @@ Lexora is a **jurisdiction-aware legal information and workflow assistant**, not
 | Backend | Python + FastAPI | Per stack decision |
 | Orchestration | LangChain / LlamaIndex | Per stack decision |
 | Retrieval store (v1) | PostgreSQL + pgvector + lexical index | Fewest moving parts for a first private beta; graduate to OpenSearch or Qdrant/Milvus only if corpus size or search quality demands it |
-| Budget | **$0 end-to-end** — no deployment/hosting spend (added 2026-07-10) | User constraint. Target is a fully working local prototype (Phases 1–8), not a hosted beta. Forces free-tier hosted LLMs + local open-source embeddings/reranker; Phases 9–10 deferred until funded. See `05_TECH_ARCHITECTURE.md`. |
+| Budget | **$0 end-to-end** — no deployment/hosting spend (added 2026-07-10) | User constraint. Target is a fully working local prototype, Phases 1–9 (updated 2026-07-11 — eval/deployment/beta phases removed from scope entirely, not deferred). Forces free-tier hosted LLMs + local open-source embeddings/reranker. See `05_TECH_ARCHITECTURE.md` and `02_ROADMAP_PHASES.md`. |
 
 ## 3. Core product goals
 

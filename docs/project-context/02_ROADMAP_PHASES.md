@@ -9,13 +9,12 @@
 ---
 
 ## Phase 1 — Frontend Foundation & Design System
-**Status: built 2026-07-11 — done except mockup reconciliation.** `lexora_ui_concept_v1.html` was not on disk when the phase ran; token *values* are provisional (system/structure final) pending the file — see `11_KNOWN_LIMITATIONS_BACKLOG.md` action item 1.
 **Goal:** A real React+Vite codebase implementing the visual language validated in `lexora_ui_concept_v1.html` (the approved mockup: cool paper background, deep indigo ink, turmeric-gold accent, teal "verified seal" motif, Zilla Slab/Inter/IBM Plex Mono).
 **Deliverables:**
-- [x] Vite + React (TypeScript) scaffold (`frontend/`)
-- [x] Design tokens as CSS variables (`frontend/src/styles/tokens.css`) — ⚠ values provisional until reconciled against the mockup
-- [x] Base layout (masthead + `AppLayout`), routing skeleton (react-router, single route)
-- [x] ESLint + Prettier, pre-commit hook (`.githooks/pre-commit`), README
+- Vite + React (TypeScript) scaffold
+- Design tokens as CSS variables or Tailwind config, matching the mockup exactly — not reinterpreted
+- Base layout, routing skeleton (single route is fine for now)
+- ESLint + Prettier, pre-commit hooks, README
 **Exit criteria:** `npm run dev` runs clean with no errors; the page renders using the real design tokens (not inline styles); lint passes.
 **Relevant files:** `05_TECH_ARCHITECTURE.md` (frontend stack entry), `lexora_ui_concept_v1.html` (visual spec)
 **Relevant skills:** `frontend-design` (re-check it when translating the mockup into a real token system)
@@ -24,13 +23,12 @@
 ---
 
 ## Phase 2 — Core Answer Experience (mock data)
-**Status: built & verified 2026-07-11.** All three mock scenarios (deposit / consumer-refund / escalation) visually checked; compile-time schema enforcement proven with a deliberate field-typo test. Escalation UI is the minimal Phase 2 path — the dedicated screen is Phase 3.
 **Goal:** The actual query → sourced-answer flow as real, reusable, typed components — driven by mock data, not a live backend.
 **Deliverables:**
-- [x] `QueryInput` component (controlled, disabled while loading, hint text)
-- [x] `AnswerCard` composed of `JurisdictionBadge`, `SourceCard`, `ConfidenceMeter`, `LimitationsList`, `NextSteps`, `DisclaimerFooter` (risk-tiered), minimal `EscalationNotice`
-- [x] Typed mock-data layer: `types/answer.ts` mirrors the schema exactly (snake_case, no `any`, unions for confidence/risk/kind); 3 mock answers via keyword-routed `answerService`
-- [x] Loading and empty states (empty state = scope-setting intro + example chips that trigger each scenario)
+- `QueryInput` component
+- `AnswerCard` component: jurisdiction badge, summary, source cards with the seal icon, confidence meter, limitations, next-step buttons, disclaimer
+- A typed mock-data layer implementing the `04_ANSWER_SCHEMA_AND_PROMPTS.md` schema as TypeScript interfaces — this typing is what makes real backend integration in Phase 9 a drop-in, not a rewrite
+- Loading and empty states
 **Exit criteria:** submitting a query renders a fully populated answer card from mock data, matching the schema field-for-field; TypeScript enforces the schema shape at compile time.
 **Relevant files:** `04_ANSWER_SCHEMA_AND_PROMPTS.md`
 **Relevant Claude app:** Claude Code (VS Code).
@@ -38,7 +36,6 @@
 ---
 
 ## Phase 3 — Extended UI Flows & Polish
-**Status: built & verified 2026-07-11.** Fidelity check ran first (mockup arrived on disk mid-phase): systematic drift from Phases 1–2 found and fixed — tokens now mirror the mockup's `:root` verbatim. All six flow deliverables built; escalation screen renders the real `EscalationAnswer` union from the updated schema doc; headless interaction suite (`npm run verify:ui`) covers clicks, keyboard nav, focus visibility, escalation-copy checks, and 375px. Open judgment calls logged in `11_KNOWN_LIMITATIONS_BACKLOG.md` (items 2–4).
 **Goal:** Round out the experience beyond the single happy-path screen.
 **Deliverables:**
 - Jurisdiction/state capture flow for ambiguous queries
@@ -55,7 +52,6 @@
 ---
 
 ## Phase 4 — Backend Architecture & Environment Setup
-**Status: built & verified 2026-07-11.** `backend/` added as a sibling to `frontend/`; all 4 ADRs written as resolved decisions. Verified for real on this machine: `docker compose up` brought up FastAPI + Postgres/pgvector, `GET /health` returned 200 from the running container, pgvector 0.8.5 confirmed live via `pg_extension`, CORS checked three ways against the real Vite origin (browser fetch, curl with the real origin, curl with a bogus origin to confirm rejection), and pre-commit verified to actually block two real violations (unused import, then an unformatted file) before a clean commit landed. **Not verified: CI running green on a real push** — the repo has no git remote configured, so the workflow exists but has never executed; see backlog action item 5. Frontend re-confirmed unmodified (lint/typecheck/build all pass).
 **Goal:** Stand up the repo, dev environment, and architecture decisions as code — same goal as the original Phase 1, rebuilt from scratch since the old code was discarded, but **not re-deciding what's already decided** (see the note at the top of this file).
 **Deliverables:**
 - FastAPI app skeleton, `pyproject.toml`, Docker Compose (Postgres+pgvector), pre-commit, lint/format config
@@ -69,7 +65,6 @@
 ---
 
 ## Phase 5 — Data Layer: India Source Ingestion Pipeline
-**Status: built & verified 2026-07-12.** `backend/ingestion/` added alongside the Phase 4 app. All three Acts ingested end-to-end into the real Phase 4 Postgres and confirmed by direct query: Indian Contract Act 1872 (193/193 sections, 218 chunks), Payment of Wages Act 1936 (31/31, 73 chunks), Consumer Protection Act 2019 (107/107, 281 chunks) — 572 chunks total, zero missing sections on any Act. Both carried-forward lessons from the discarded first attempt were hit for real and fixed: the Contract Act's true section count (193 non-omitted, out of 268 total incl. two lettered sections and 75 marked repealed) was confirmed from the Act's own "ARRANGEMENT OF SECTIONS" table, not assumed — and the parser initially recovered only 113/193 before two real formatting quirks were found and fixed (zero-space-after-period, and bare footnote digits glued directly onto section numbers with no bracket, e.g. `1151.` for section 151). The Payment of Wages Act's punctuation-tolerance lesson is covered by a dedicated unit test (its real PDF happened to use consistent em-dash terminators, so the *risk* was real even though this specific source didn't trigger it). De-dup verified two ways (repeat `ingest` run, then two `refresh` runs) with zero duplicate/growth in row counts each time. Persistence verified via a full `docker compose down` + `up` (not just a process restart) — all 3 documents and 572 chunks survived via the named volume. **Known limitation:** effective_date is doc-level and flagged `is_simplified=True` for 2 of 3 Acts, since real per-provision commencement notification dates weren't confirmable from the ingested text itself (see backlog). Embeddings column exists, unpopulated — Phase 6 territory.
 **Goal:** Same as the original Phase 2 — India Code central Acts, section-aware parsing, chunked+annotated records in Postgres. Rebuild from scratch; the source map and scope decisions don't change.
 **Deliverables/exit criteria:** unchanged from the original plan — see the archived kickoff prompt (`10_PHASE2_COWORK_KICKOFF_PROMPT.md`) for the level of detail to reuse; target the same three Acts (Consumer Protection Act 2019, Indian Contract Act 1872, Payment of Wages Act 1936), and this time get full raw-text acquisition before declaring an Act "ingested."
 **Relevant files:** `03_INDIA_SOURCE_MAP.md`, `06_COMPLIANCE_SAFETY_CHECKLIST.md`
@@ -78,6 +73,7 @@
 ---
 
 ## Phase 6 — Retrieval Layer: Hybrid Search
+**Status: built & verified 2026-07-13.** `backend/retrieval/` added alongside `ingestion/`. All 587 real chunks embedded (`BAAI/bge-small-en-v1.5`, 384-dim, zero NULLs, confirmed by direct query) — chunk count rose from Phase 5's 572 because fixing a real parser bug this phase (see below) produced more correctly-split sub-section chunks. Dense (pgvector cosine), lexical (Postgres full-text + a citation-exact-match path via the real `section_number`/`subsection_number` columns), RRF fusion, and reranking (`cross-encoder/ms-marco-MiniLM-L-6-v2`) all built and run against the live database. Abstention threshold (`-8.0` raw reranker logit) empirically derived from real relevant-vs-irrelevant score samples on this corpus (ADR-006) and demonstrated triggering on a real out-of-scope query. 21-query India gold set (7 exact-term-heavy) built and eval'd for real: hybrid+rerank scored Recall@5=0.952/MRR=0.815/nDCG@5=0.848 overall, vs. dense-only's 0.667/0.587/0.608 — and on the exact-term-heavy subset specifically, hybrid hit a perfect 1.000/1.000/1.000 against dense-only's 0.429/0.357/0.376, confirming citation-style queries are exactly where dense-only underperforms. **Two real bugs found and fixed while embedding/testing** (not designed in from the start): (1) the cross-encoder reliably under-scored citation-lookup-shaped queries enough to bury an exact section match below unrelated sections after reranking — fixed by treating citation-exact hits as authoritative, bypassing reranking entirely; (2) the Phase 5 parser's footnote/section-boundary disambiguation relied on sequential-number gating alone, which failed when a same-page footnote happened to be numbered exactly the section number the parser was waiting for (footnotes print at page bottoms, ahead of the next page's real heading in linear extraction order) — this silently produced 5 completely empty sections in the Payment of Wages Act; fixed with a negative-lookahead exclusion on footnote-shaped text, locked in with a regression test, and the pipeline was also fixed to delete stale orphaned chunks on re-parse (it previously only upserted, never deleted, so a changed chunking boundary left dead rows behind).
 **Goal:** Same as original Phase 3 — pgvector dense + Postgres full-text lexical + rerank, local open-source reranker per the $0 budget constraint.
 **Relevant files:** `05_TECH_ARCHITECTURE.md`, `07_EVAL_SUITE.md`
 
@@ -103,13 +99,6 @@
 
 ---
 
-## Phase 10 — Evaluation, Red-Teaming & QA
-**Goal:** Same as original Phase 8. LegalBench-style eval suite, citation precision/coverage, safe-refusal rate, jurisdiction accuracy.
-**Relevant files:** `07_EVAL_SUITE.md`, `06_COMPLIANCE_SAFETY_CHECKLIST.md`
+## Build target: Phases 1–9 (updated 2026-07-11)
 
----
-
-## Phase 11 — Deployment, Observability & Ops ⏸ DEFERRED (no budget)
-## Phase 12 — Private Beta Launch & Maintenance Loops ⏸ DEFERRED (no budget)
-
-Both unchanged from the original plan in content — deferred until there's a budget, per `05_TECH_ARCHITECTURE.md`'s budget constraint section.
+Phases 10–12 (Evaluation/Red-Teaming, Deployment, Beta Launch) are **removed from this build**, not deferred-with-intent-to-revisit. Phase 9 is the finish line: a fully working local prototype where the real UI renders real, source-cited, generated answers end-to-end, on the builder's own machine, for $0. No formal eval suite, no red-teaming program, no deployment, no beta — those were always downstream of an actual budget and team that don't exist for this build.

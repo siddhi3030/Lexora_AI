@@ -1,6 +1,6 @@
 # Tech Architecture — Decisions & Rationale
 
-Reference for Phase 1/4 (setup), Phase 6 (retrieval), Phase 9 (API/integration), Phase 11 (ops). **Roadmap is now UI-first (v2) — see `02_ROADMAP_PHASES.md`.**
+Reference for Phase 1/4 (setup), Phase 6 (retrieval), Phase 9 (API/integration — the final build phase). **Roadmap is now UI-first (v2), scoped to Phases 1–9 — see `02_ROADMAP_PHASES.md`.**
 
 ## Stack (locked)
 

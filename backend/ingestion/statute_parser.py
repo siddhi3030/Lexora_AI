@@ -47,6 +47,23 @@ _ENTRY_LINE = re.compile(r"^(\d+[A-Z]?)\.\s+(.+)$")
 _CHAPTER_LINE = re.compile(r"^CHAPTER\s+([IVXLCDM]+|\d+[A-Z]?)\b\.?\s*$", re.IGNORECASE)
 _NOISE_LINE = re.compile(r"^(_{3,}|SECTIONS)$", re.IGNORECASE)
 
+# Amendment-footnote openings. Shared with ingestion/chunker.py's
+# _strip_footnotes (which removes whole footnote LINES from already-sliced
+# section bodies) — here the same vocabulary guards section-BOUNDARY
+# detection itself. A footnote can be numbered exactly the section number
+# the sequential scan is currently waiting for (footnotes reset per page,
+# and print at the page bottom — i.e. textually *before* the next page's
+# real section heading), which number-sequencing alone doesn't catch: e.g.
+# real Payment of Wages Act text had a footnote "4. The words [...] omitted
+# by Act 51 of 1970..." positioned before the real section 4 heading, which
+# without this guard gets matched as section 4 itself, leaving the actual
+# section empty. The fix doesn't depend on ordering — it excludes anything
+# footnote-shaped from ever being a candidate boundary in the first place.
+FOOTNOTE_OPENING = (
+    r"(?:Subs\.|Ins\.|Rep\.|Omitted\b|Added\b|Renumbered\b|Substituted\b|"
+    r"The words?\b|The Act has been extended|Explanation renumbered|See\b)"
+)
+
 
 @dataclass
 class TocEntry:
@@ -252,15 +269,24 @@ def parse_statute(full_text: str) -> ParseResult:
         # no space either side. The prefix's trailing "[" is also optional:
         # some footnote markers glue a bare digit directly onto the section
         # number with no bracket at all, e.g. '1151. Care to be taken by
-        # bailee' for what is really section 151. Safe to relax because
-        # footnote-collision protection comes from sequential-number gating
-        # below, not from requiring specific prefix punctuation here.
+        # bailee' for what is really section 151.
+        #
+        # The negative lookahead excludes footnote-shaped continuations
+        # (see FOOTNOTE_OPENING above) from ever matching as a boundary —
+        # sequential-number gating alone isn't enough, since a footnote can
+        # legitimately carry the exact number we're waiting for.
         #
         # The real number+period is captured in group 1 so the slice below
         # can start there — not at the match start, which would otherwise
         # drag the leading footnote-noise prefix (e.g. "1151." -> keep only
         # "151.") into the extracted section body.
-        pat = re.compile(r"(?m)^\s*(?:\d{0,3}\*?\[?)?\s*(" + re.escape(entry.number) + r"\.\s*\S)")
+        pat = re.compile(
+            r"(?m)^\s*(?:\d{0,3}\*?\[?)?\s*("
+            + re.escape(entry.number)
+            + r"\.\s*(?!"
+            + FOOTNOTE_OPENING
+            + r")\S)"
+        )
         m = pat.search(body, cursor)
         if not m:
             missing.append(entry.number)
