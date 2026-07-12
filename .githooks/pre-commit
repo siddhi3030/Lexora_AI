@@ -37,7 +37,16 @@ if [ -d "$ROOT/backend" ]; then
   uv run --quiet ruff format --check .
 
   echo "pre-commit: mypy"
-  uv run --quiet mypy app ingestion
+  # Every top-level backend package with an __init__.py (excluding tests/,
+  # which pyproject.toml's mypy config already excludes deliberately), not
+  # a hardcoded list — Phase 5 and Phase 6 each silently skipped their own
+  # new package (ingestion/, then retrieval/) because this line named
+  # packages explicitly and nobody remembered to extend it. Auto-discovery
+  # fixes the whole class of bug instead of the one instance of it. Piped
+  # into xargs rather than a shell variable — unquoted variable expansion
+  # doesn't reliably word-split newline-separated output in every shell.
+  find . -maxdepth 2 -name '__init__.py' -exec dirname {} \; \
+    | sed 's|^\./||' | grep -v '^tests$' | sort -u | xargs uv run --quiet mypy
 fi
 
 echo "pre-commit: OK"
