@@ -1,0 +1,282 @@
+"""
+Section-aware parser for India Code central Act PDFs.
+
+Design note (Phase 5 lessons carried forward — see the phase report for the
+full story): a naive "number at line start" regex over a statute's body
+text is unreliable for two independent reasons that both bit the discarded
+first attempt:
+
+1. Amendment footnotes are themselves numbered "1.", "2.", ... and reset
+   per page, so they collide with a plain `^\\d+\\.` heading regex.
+2. Section headings terminate inconsistently — most are followed by an
+   em-dash before the body ("Rule-making power.—(1) ..."), but not
+   reliably every one, and extraction whitespace varies too
+   ("loss .—" has a stray space the source text doesn't).
+
+The fix used here doesn't try to out-guess punctuation at all. Every Act's
+PDF opens with an authoritative "ARRANGEMENT OF SECTIONS" table of contents
+listing every section number in order (including numbers marked
+`[Repealed.]` / `[Omitted]`, which have no body). We treat that list as
+ground truth and do a **sequential anchor match**: walk the body text
+top-to-bottom, and accept a `<number>.` line as a real section start only
+when `<number>` is the *next expected* number from the TOC, in order. This
+is immune to trailing punctuation (we never look at it) and immune to
+footnote noise (a footnote's number essentially never equals the specific
+next section number we're waiting for, since section numbers only advance
+forward once matched).
+
+The TOC is also where chapter/part hierarchy lives (e.g. "CHAPTER I / OF
+THE COMMUNICATION, ACCEPTANCE AND REVOCATION OF PROPOSALS" followed by its
+section numbers, sometimes with a finer sub-heading like "Void agreements"
+in between) — a line-based scan over the TOC builds `section_path` for
+every entry from this, rather than flattening everything to just a number.
+
+If the scan finishes without placing every non-omitted TOC entry, that is
+surfaced as a real gap (`ParseResult.missing`) — never silently dropped.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+_TOC_HEADER = re.compile(r"ARRANGEMENT OF SECTIONS", re.IGNORECASE)
+_WS_RUN = re.compile(r"[ \t]+")
+_OMITTED_MARKER = re.compile(r"^\[(repealed|omitted)\.?\]", re.IGNORECASE)
+_ENTRY_LINE = re.compile(r"^(\d+[A-Z]?)\.\s+(.+)$")
+_CHAPTER_LINE = re.compile(r"^CHAPTER\s+([IVXLCDM]+|\d+[A-Z]?)\b\.?\s*$", re.IGNORECASE)
+_NOISE_LINE = re.compile(r"^(_{3,}|SECTIONS)$", re.IGNORECASE)
+
+
+@dataclass
+class TocEntry:
+    number: str
+    heading: str
+    omitted: bool
+    chapter: str | None
+    part: str | None
+
+    @property
+    def section_path(self) -> str:
+        pieces = [p for p in (self.chapter, self.part) if p]
+        pieces.append(f"Section {self.number}")
+        return " > ".join(pieces)
+
+
+@dataclass
+class Section:
+    number: str
+    heading: str
+    body: str
+    """Raw text from this section's heading line up to (not including) the next section's."""
+    section_path: str
+
+
+@dataclass
+class ParseResult:
+    act_title: str
+    toc: list[TocEntry]
+    sections: list[Section]
+    missing: list[str] = field(default_factory=list)
+
+    @property
+    def expected_total(self) -> int:
+        """Non-omitted TOC entries — the real completeness target."""
+        return sum(1 for e in self.toc if not e.omitted)
+
+    @property
+    def is_complete(self) -> bool:
+        return not self.missing and len(self.sections) == self.expected_total
+
+
+def _normalize(text: str) -> str:
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    return _WS_RUN.sub(" ", text)
+
+
+def _parse_toc_lines(toc_text: str) -> list[TocEntry]:
+    """
+    Line-based scan building chapter/part hierarchy. Lines are one of:
+      - "CHAPTER <roman>" — starts a new chapter; the following non-entry
+        line(s) up to the next entry/chapter are the chapter's title.
+      - a bare title-ish line (not a chapter, not an entry, not noise) —
+        treated as a "part" label scoped until the next chapter/part/entry,
+        accumulated across consecutive lines (part titles sometimes wrap).
+      - "<number>. <heading>" — a TOC entry, tagged with current chapter/part.
+
+    Two structural quirks are filtered out here, not treated as chapter/part
+    labels:
+      - bare page-number lines (page breaks land mid-TOC)
+      - period-terminated bare lines, e.g. section 1 in the Contract Act
+        lists "Extent." / "Commencement." / "Saving." as its own unlabeled
+        sub-clauses in the TOC — these belong to the section above them, not
+        to whatever section comes next. Genuine part labels observed across
+        all three Acts ("Void agreements", "Time and place for performance")
+        never end in a period, which is what distinguishes them here.
+    """
+    entries: list[TocEntry] = []
+    current_chapter: str | None = None
+    # True for an ALL-CAPS stand-in like "PRELIMINARY", not a real "CHAPTER n"
+    chapter_is_pseudo = False
+    pseudo_chapter_has_entries = False
+    current_part: str | None = None
+    pending_part: list[str] = []
+    pending_chapter_title: list[str] = []
+    awaiting_chapter_title = False
+
+    def flush_pending_part() -> None:
+        nonlocal current_part, pending_part
+        if pending_part:
+            current_part = " ".join(pending_part)
+            pending_part = []
+
+    for raw_line in toc_text.splitlines():
+        line = raw_line.strip()
+        if not line or _NOISE_LINE.match(line) or line.isdigit():
+            continue
+
+        chapter_m = _CHAPTER_LINE.match(line)
+        if chapter_m:
+            current_chapter = f"Chapter {chapter_m.group(1)}"
+            chapter_is_pseudo = False
+            pseudo_chapter_has_entries = False
+            pending_chapter_title = []
+            awaiting_chapter_title = True
+            current_part = None
+            pending_part = []
+            continue
+
+        entry_m = _ENTRY_LINE.match(line)
+        if entry_m:
+            if awaiting_chapter_title and pending_chapter_title:
+                current_chapter = f"{current_chapter}: {' '.join(pending_chapter_title)}"
+            awaiting_chapter_title = False
+            flush_pending_part()
+            if chapter_is_pseudo:
+                pseudo_chapter_has_entries = True
+            number, heading = entry_m.group(1), entry_m.group(2).strip()
+            entries.append(
+                TocEntry(
+                    number=number,
+                    heading=heading,
+                    omitted=bool(_OMITTED_MARKER.match(heading)),
+                    chapter=current_chapter,
+                    part=current_part,
+                )
+            )
+            continue
+
+        if awaiting_chapter_title:
+            # Chapter-title continuations are accumulated regardless of
+            # trailing punctuation — unlike part labels, some Acts' chapter
+            # titles do end in a period (e.g. "CONSUMER PROTECTION COUNCILS.").
+            pending_chapter_title.append(line)
+            continue
+
+        if line.endswith("."):
+            # A section's own unlabeled sub-clause (see docstring) — not a
+            # chapter title, not a part label. Ignored either way.
+            continue
+
+        pseudo_reusable = chapter_is_pseudo and not pseudo_chapter_has_entries
+        if line.isupper() and (current_chapter is None or pseudo_reusable):
+            # e.g. "PRELIMINARY" acting as a pseudo-chapter before Chapter I.
+            # If a prior pseudo-chapter (like "PREAMBLE") never actually got
+            # an entry under it, this line supersedes it rather than being
+            # demoted to a "part" — Kept in the Act's own printed casing
+            # rather than prettified: traceability means matching the
+            # source text, not improving it.
+            current_chapter = line
+            chapter_is_pseudo = True
+            current_part = None
+            pending_part = []
+        else:
+            pending_part.append(line)
+
+    return entries
+
+
+def extract_toc(full_text: str) -> tuple[list[TocEntry], int, str]:
+    """
+    Returns (entries, char_offset_where_toc_ends, act_title). The TOC ends at
+    the second appearance of the Act's own title line (first is the TOC
+    banner, second is the real enactment header) — every India Code Act PDF
+    observed for this phase follows that layout.
+    """
+    header_match = _TOC_HEADER.search(full_text)
+    if not header_match:
+        raise ValueError("No 'ARRANGEMENT OF SECTIONS' header found — unexpected PDF layout")
+
+    # Find the Act's own title (first substantive line of the document,
+    # skipping bare page-number lines like "1") and locate its SECOND
+    # occurrence, which marks where the real body starts.
+    first_lines = full_text[: header_match.start()].strip().splitlines()
+    title_line = next(
+        (line.strip() for line in first_lines if line.strip() and not line.strip().isdigit()),
+        "",
+    )
+    if not title_line:
+        raise ValueError("Could not determine Act title from the first page")
+
+    second_occurrence = full_text.find(title_line, header_match.end())
+    toc_text = (
+        full_text[header_match.end() : second_occurrence]
+        if second_occurrence > 0
+        else full_text[header_match.end() :]
+    )
+
+    entries = _parse_toc_lines(_normalize(toc_text))
+    body_start = second_occurrence if second_occurrence > 0 else len(full_text)
+    return entries, body_start, title_line
+
+
+def parse_statute(full_text: str) -> ParseResult:
+    toc, body_start, title_line = extract_toc(full_text)
+    if not toc:
+        raise ValueError("TOC header found but no section entries parsed from it")
+
+    body = _normalize(full_text[body_start:])
+    expected = [e for e in toc if not e.omitted]
+
+    # Sequential anchor scan: find each expected number's line, in order,
+    # searching only forward from the previous match.
+    sections: list[Section] = []
+    missing: list[str] = []
+    cursor = 0
+    anchor_positions: list[tuple[TocEntry, int]] = []
+
+    for entry in expected:
+        # \.\s* (not \s+): real text sometimes has zero space after the
+        # period, e.g. '1[16."Undue influence" defined.—...' — the footnote
+        # bracket "1[" touches "16" and "16." touches the opening quote with
+        # no space either side. The prefix's trailing "[" is also optional:
+        # some footnote markers glue a bare digit directly onto the section
+        # number with no bracket at all, e.g. '1151. Care to be taken by
+        # bailee' for what is really section 151. Safe to relax because
+        # footnote-collision protection comes from sequential-number gating
+        # below, not from requiring specific prefix punctuation here.
+        #
+        # The real number+period is captured in group 1 so the slice below
+        # can start there — not at the match start, which would otherwise
+        # drag the leading footnote-noise prefix (e.g. "1151." -> keep only
+        # "151.") into the extracted section body.
+        pat = re.compile(r"(?m)^\s*(?:\d{0,3}\*?\[?)?\s*(" + re.escape(entry.number) + r"\.\s*\S)")
+        m = pat.search(body, cursor)
+        if not m:
+            missing.append(entry.number)
+            continue
+        anchor_positions.append((entry, m.start(1)))
+        cursor = m.start(1) + 1
+
+    for i, (entry, start) in enumerate(anchor_positions):
+        end = anchor_positions[i + 1][1] if i + 1 < len(anchor_positions) else len(body)
+        sections.append(
+            Section(
+                number=entry.number,
+                heading=entry.heading,
+                body=body[start:end].strip(),
+                section_path=entry.section_path,
+            )
+        )
+
+    return ParseResult(act_title=title_line, toc=toc, sections=sections, missing=missing)

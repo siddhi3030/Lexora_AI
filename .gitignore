@@ -27,3 +27,6 @@ __pycache__/
 # Env files (never commit real secrets)
 .env
 !.env.example
+
+# Cached source PDFs (re-fetchable; large binaries don't belong in git)
+backend/ingestion/raw/
