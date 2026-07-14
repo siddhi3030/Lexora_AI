@@ -19,8 +19,21 @@ from pydantic import BaseModel, Field
 JurisdictionConfidence = Literal["high", "medium", "low"]
 
 SourceKind = Literal[
-    "statute", "case_law", "gazette_notification", "agency_guidance", "secondary_commentary"
+    "statute",
+    "case_law",
+    "gazette_notification",
+    "agency_guidance",
+    "secondary_commentary",
+    "user_document",
 ]
+"""
+`user_document` added for Feature #5 (user accounts + personal-document
+RAG) — a source the user themselves uploaded, not an official source at
+all. Deliberately its own kind rather than reusing `secondary_commentary`
+(which is at least a real published legal-commentary source): a personal
+document needs even more explicit "not verified law" treatment than that
+already gets. See docs/project-context/04_ANSWER_SCHEMA_AND_PROMPTS.md.
+"""
 
 EscalationReason = Literal[
     "out_of_scope_practice_area",

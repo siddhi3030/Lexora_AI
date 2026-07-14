@@ -24,7 +24,14 @@
   color: var(--ink-soft);
 }
 
-.secondaryTag {
+.docIcon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--gold);
+}
+
+.secondaryTag,
+.userDocumentTag {
   font-family: var(--font-mono);
   font-size: 11px;
   letter-spacing: 0.08em;

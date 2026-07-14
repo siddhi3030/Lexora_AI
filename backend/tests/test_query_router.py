@@ -98,4 +98,6 @@ def test_consent_confirmed_and_state_override_reach_generate(monkeypatch: Any) -
         "query": "some question",
         "consent_confirmed": True,
         "state_override": "Karnataka",
+        "user_id": None,
+        "include_personal_documents": False,
     }

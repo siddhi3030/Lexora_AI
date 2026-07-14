@@ -15,9 +15,19 @@ export type JurisdictionConfidence = 'high' | 'medium' | 'low';
  * Tiers per docs/project-context/03_INDIA_SOURCE_MAP.md. UI obligation from
  * the schema doc: `secondary_commentary` must be visibly labeled as
  * secondary — never presented as equivalent to tier-1/2 official sources.
+ *
+ * `user_document` (Feature #5: user accounts + personal-document RAG) is a
+ * document the user themselves uploaded — not an official source at all.
+ * Gets an even more explicit "not verified law" treatment than
+ * `secondary_commentary` — see components/answer/SourceCard.tsx.
  */
 export type SourceKind =
-  'statute' | 'case_law' | 'gazette_notification' | 'agency_guidance' | 'secondary_commentary';
+  | 'statute'
+  | 'case_law'
+  | 'gazette_notification'
+  | 'agency_guidance'
+  | 'secondary_commentary'
+  | 'user_document';
 
 export interface Jurisdiction {
   country: string;

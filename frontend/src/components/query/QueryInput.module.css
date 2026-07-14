@@ -29,6 +29,20 @@
   opacity: 0.7;
 }
 
+.toggleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.toggleRow input {
+  cursor: pointer;
+}
+
 .footer {
   display: flex;
   align-items: center;

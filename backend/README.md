@@ -47,7 +47,7 @@ docker compose up --build
 
 Brings up:
 
-- `db` — Postgres 16 with the pgvector extension enabled via `db/init.sql` (no manual steps)
+- `db` — Postgres 16 with the pgvector extension enabled via `db/init.sh` (no manual steps)
 - `api` — the FastAPI app on `http://localhost:8000`
 
 `docker compose down -v` to also drop the database volume.
@@ -293,7 +293,7 @@ tests/
   test_state.py                 # state/city detection parity with the frontend heuristic
   test_escalation.py              # deterministic EscalationAnswer shape + tone
 docs/adr/         # 7 resolved Architecture Decision Records
-db/init.sql       # enables the pgvector extension on first container boot
+db/init.sh       # enables the pgvector extension on first container boot
 Dockerfile        # uv-based, multi-layer for dependency caching
 docker-compose.yml
 pyproject.toml    # dependencies + dev-group + ruff/mypy/pytest config

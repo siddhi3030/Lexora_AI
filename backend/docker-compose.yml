@@ -1,6 +1,9 @@
 # Local-only stack (ADR-004): FastAPI + Postgres/pgvector, no cloud target.
 # `docker compose up` from this directory brings up both with no manual
-# steps — the vector extension is enabled by db/init.sql on first boot.
+# steps — the vector extension is enabled by db/init.sh on first boot.
+# LEXORA_APP_PASSWORD must be set in backend/.env (gitignored, Compose
+# auto-loads it) — it's forwarded into both services below rather than
+# ever being a literal value in this tracked file.
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -9,11 +12,12 @@ services:
       POSTGRES_USER: lexora
       POSTGRES_PASSWORD: lexora
       POSTGRES_DB: lexora
+      LEXORA_APP_PASSWORD: ${LEXORA_APP_PASSWORD:?Set LEXORA_APP_PASSWORD in backend/.env}
     ports:
       - '5432:5432'
     volumes:
       - lexora-db-data:/var/lib/postgresql/data
-      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./db/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U lexora -d lexora']
       interval: 5s
@@ -24,10 +28,15 @@ services:
     build: .
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql+asyncpg://lexora:lexora@db:5432/lexora
+      # lexora_app (non-superuser, RLS-enforced) for regular queries;
+      # lexora (superuser) only for schema setup — see db/init.sh and
+      # ingestion/db.py for why RLS requires this split.
+      DATABASE_URL: postgresql+asyncpg://lexora_app:${LEXORA_APP_PASSWORD:?Set LEXORA_APP_PASSWORD in backend/.env}@db:5432/lexora
+      ADMIN_DATABASE_URL: postgresql+asyncpg://lexora:lexora@db:5432/lexora
       CORS_ALLOWED_ORIGINS: http://localhost:5173
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
+      DOCUMENT_ENCRYPTION_KEY: ${DOCUMENT_ENCRYPTION_KEY:-}
     ports:
       - '8000:8000'
     depends_on:

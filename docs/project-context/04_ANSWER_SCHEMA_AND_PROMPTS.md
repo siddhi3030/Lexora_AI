@@ -47,7 +47,7 @@ Adapted from the source report's example, with India fields added (`state`, BCI-
 - `next_steps` should default to pointing at **free/low-cost official channels** where they exist — e.g., District Legal Services Authority (DLSA) / State Legal Services Authority (SLSA) under the Legal Services Authorities Act — before commercial referral, consistent with the consumer-affordability differentiator in `01_PROJECT_BRIEF.md`.
 - `escalation_required` must be `true` whenever `issue_tags` intersects out-of-scope areas (family, immigration, tax, bankruptcy, criminal defense) — this should be enforced in code, not left to the model's judgment alone.
 
-## Source kind enum (resolved 2026-07-11, was undefined during Phase 2)
+## Source kind enum (resolved 2026-07-11, was undefined during Phase 2; extended 2026-07-14 for Feature #5)
 
 Matches the source hierarchy tiers already established in `03_INDIA_SOURCE_MAP.md`:
 
@@ -57,7 +57,8 @@ type SourceKind =
   | "case_law"                // SC/HC judgment from an official portal — tier 1
   | "gazette_notification"    // state/central gazette amendment — tier 1
   | "agency_guidance"         // official ministry/agency FAQ or circular — tier 2
-  | "secondary_commentary";   // Indian Kanoon or other secondary aggregator — tier 3, must be visibly labeled as secondary in the UI, never presented as equivalent to tiers 1-2
+  | "secondary_commentary"    // Indian Kanoon or other secondary aggregator — tier 3, must be visibly labeled as secondary in the UI, never presented as equivalent to tiers 1-2
+  | "user_document";          // Feature #5: the logged-in user's own uploaded document — tier 0, deliberately outside the official-source hierarchy above. Not verified, not official law. Frontend gives it a plain document icon (not any seal variant) and "Your document — not verified law" copy; `generate()` adds a `limitations` entry whenever any cited source is `user_document`. Only ever appears when the requesting user opted in via the visible "include my documents" toggle and that user's own document-upload consent (accounts.consent) is on file.
 ```
 
 ## Escalation object (resolved 2026-07-11, was undefined during Phase 2)

@@ -20,6 +20,8 @@ import uuid
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
+from accounts import repository as accounts_repository
+from accounts.consent import require_document_consent
 from generation.audit import log_audit_event
 from generation.citation_gate import all_verified, verify_quotes
 from generation.consent import require_consent
@@ -31,6 +33,7 @@ from generation.providers import GenerationRequest, LLMProvider, default_provide
 from generation.schema_models import GenerationOutcome, Jurisdiction, Source, StandardAnswer
 from generation.scope import classify_scope
 from generation.state import detect_state
+from retrieval.personal import PersonalRankedResult, personal_document_search
 from retrieval.pipeline import SearchResponse, hybrid_search
 
 logger = logging.getLogger("lexora.generation.pipeline")
@@ -85,6 +88,33 @@ def _sources_from_search(search_response: SearchResponse) -> list[dict[str, str]
     return sources
 
 
+def _personal_sources_from_search(
+    results: list[PersonalRankedResult], *, start_index: int
+) -> list[dict[str, str]]:
+    """
+    Feature #5 (user accounts + personal-document RAG). Continues the same
+    `src_N` numbering sequence as `_sources_from_search` (start_index is
+    `len(public_sources) + 1`) so `build_user_content`'s prompt numbering
+    and the citation gate's source_id lookups work identically regardless
+    of a source's origin — no separate code path for personal sources
+    anywhere downstream of this function.
+    """
+    sources = []
+    for i, result in enumerate(results, start=start_index):
+        chunk = result.chunk
+        sources.append(
+            {
+                "source_id": f"src_{i}",
+                "kind": "user_document",
+                "title": chunk.document.filename,
+                "publisher": "Your uploaded document — not an official source",
+                "url": f"/api/documents/{chunk.document_id}",
+                "chunk_text": chunk.chunk_text,
+            }
+        )
+    return sources
+
+
 def _date_currency_flags(search_response: SearchResponse) -> dict[str, bool]:
     """
     source_id -> effective_date_is_simplified, keyed the same way
@@ -124,6 +154,11 @@ _FORUM_UNCONFIRMED_LIMITATION = (
     "Authority before filing anywhere."
 )
 
+_PERSONAL_DOCUMENT_LIMITATION = (
+    "This answer draws on a document you uploaded, not verified official law — Lexora does not "
+    "check your own documents for accuracy the way it verifies retrieved statute text."
+)
+
 
 def _generate_standard_answer(
     *,
@@ -131,10 +166,15 @@ def _generate_standard_answer(
     state: str,
     issue_tags: list[str],
     search_response: SearchResponse,
+    personal_results: list[PersonalRankedResult],
     providers: list[LLMProvider],
 ) -> tuple[StandardAnswer, LLMProvider] | None:
     """Returns (answer, provider used), or None if the citation gate rejected every attempt."""
-    retrieved_sources = _sources_from_search(search_response)
+    public_sources = _sources_from_search(search_response)
+    personal_sources = _personal_sources_from_search(
+        personal_results, start_index=len(public_sources) + 1
+    )
+    retrieved_sources = public_sources + personal_sources
     source_by_id = {s["source_id"]: s for s in retrieved_sources}
     real_text_by_id = {s["source_id"]: s["chunk_text"] for s in retrieved_sources}
     date_simplified_by_id = _date_currency_flags(search_response)
@@ -203,6 +243,11 @@ def _generate_standard_answer(
                         )
                     )
 
+            # Feature #5: flag once, plainly, whenever any relied-upon source
+            # is the user's own uploaded document rather than official law.
+            if any(source_by_id[v.source_id]["kind"] == "user_document" for v in verifications):
+                limitations.append(_PERSONAL_DOCUMENT_LIMITATION)
+
             answer = StandardAnswer(
                 escalation_required=False,
                 answer_id=f"ans_{uuid.uuid4().hex[:20]}",
@@ -245,12 +290,23 @@ def generate(
     *,
     consent_confirmed: bool = False,
     state_override: str | None = None,
+    user_id: str | None = None,
+    include_personal_documents: bool = False,
 ) -> GenerationOutcome:
     """
     consent_confirmed: must be explicitly true before this call is allowed to reach a
     third-party LLM provider (see generation/consent.py) — defaults false so a caller
     that forgets to pass it fails closed, not open. Not required for the escalation
     or abstention branches below, since neither of those ever calls an LLM.
+
+    user_id / include_personal_documents (Feature #5): personal-document search is
+    opt-in per request, not automatic just because a user is logged in — the caller
+    (app/routers/query.py) only sets `include_personal_documents=True` when the
+    frontend's own toggle is on, so the behavior is visible to the user, never silent.
+    When it's True, this function resolves the account's document-upload consent
+    (accounts.repository, `User.document_llm_consent_at`) itself — the caller cannot
+    bypass that check by passing a bool of its own, unlike `consent_confirmed` above,
+    which is legitimately per-request state the caller owns.
     """
     injection_scan = detect_injection_attempt(query)
     if injection_scan.flagged:
@@ -304,16 +360,39 @@ def generate(
         return GenerationOutcome(kind="answer", answer=answer)
 
     search_response = hybrid_search(session, query, top_k=5)
-    retrieved_ids = [f"src_{i}" for i in range(1, len(search_response.results) + 1)]
+
+    # Feature #5: personal-document search is a separate call against a
+    # separate function (retrieval.personal.personal_document_search) that
+    # only ever runs for the authenticated user's own chunks — hybrid_search
+    # above is completely untouched by this feature's existence, so a
+    # logged-out (or opted-out) query behaves exactly as it always has.
+    personal_results: list[PersonalRankedResult] = []
+    if include_personal_documents and user_id is not None:
+        user = accounts_repository.get_user(session, user_id)
+        require_document_consent(user is not None and user.document_llm_consent_at is not None)
+        personal_results = personal_document_search(session, query, user_id=user_id, k=5)
+
+    # Public retrieval abstaining doesn't end the query if the user's own
+    # document found something usable — but the low-confidence public
+    # results that triggered the abstention are dropped, not smuggled into
+    # the prompt anyway just because a personal source exists alongside them.
     if search_response.abstain:
-        reason = search_response.abstain_reason or "insufficient_retrieval_confidence"
-        _audit(
-            "abstained",
-            escalation_required=False,
-            abstain_reason=reason,
-            retrieval_source_ids=retrieved_ids,
-        )
-        return GenerationOutcome(kind="abstained", abstain_reason=reason)  # type: ignore[arg-type]
+        if not personal_results:
+            reason = search_response.abstain_reason or "insufficient_retrieval_confidence"
+            _audit(
+                "abstained",
+                escalation_required=False,
+                abstain_reason=reason,
+                retrieval_source_ids=[c.chunk_id for c in personal_results],
+            )
+            return GenerationOutcome(kind="abstained", abstain_reason=reason)  # type: ignore[arg-type]
+        effective_search_response = SearchResponse(query=query, results=[], abstain=False)
+    else:
+        effective_search_response = search_response
+
+    retrieved_ids = [f"src_{i}" for i in range(1, len(effective_search_response.results) + 1)] + [
+        c.chunk_id for c in personal_results
+    ]
 
     # Consent gate (DPDP Act 2023): only the branch below actually sends
     # query text to a third-party LLM provider — everything above this
@@ -326,7 +405,8 @@ def generate(
         query=query,
         state=state,
         issue_tags=scope.issue_tags,
-        search_response=search_response,
+        search_response=effective_search_response,
+        personal_results=personal_results,
         providers=default_providers(),
     )
     if result is None:

@@ -5,9 +5,21 @@ interface QueryInputProps {
   onChange: (value: string) => void;
   onSubmit: () => void;
   loading: boolean;
+  /** Feature #5: only rendered when the caller passes a logged-in user. */
+  showPersonalDocsToggle?: boolean;
+  includePersonalDocuments?: boolean;
+  onIncludePersonalDocumentsChange?: (value: boolean) => void;
 }
 
-export function QueryInput({ value, onChange, onSubmit, loading }: QueryInputProps) {
+export function QueryInput({
+  value,
+  onChange,
+  onSubmit,
+  loading,
+  showPersonalDocsToggle = false,
+  includePersonalDocuments = false,
+  onIncludePersonalDocumentsChange,
+}: QueryInputProps) {
   const canSubmit = !loading && value.trim().length > 0;
 
   return (
@@ -30,6 +42,17 @@ export function QueryInput({ value, onChange, onSubmit, loading }: QueryInputPro
         rows={3}
         disabled={loading}
       />
+      {showPersonalDocsToggle && (
+        <label className={styles.toggleRow}>
+          <input
+            type="checkbox"
+            checked={includePersonalDocuments}
+            onChange={(e) => onIncludePersonalDocumentsChange?.(e.target.checked)}
+            disabled={loading}
+          />
+          Include my uploaded documents in this search
+        </label>
+      )}
       <div className={styles.footer}>
         <span className={styles.hint}>
           Lexora will ask for your state if it isn’t clear from what you write.

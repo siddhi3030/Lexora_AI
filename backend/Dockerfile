@@ -11,6 +11,7 @@ COPY app ./app
 COPY generation ./generation
 COPY retrieval ./retrieval
 COPY ingestion ./ingestion
+COPY accounts ./accounts
 
 RUN uv sync --frozen --no-dev
 

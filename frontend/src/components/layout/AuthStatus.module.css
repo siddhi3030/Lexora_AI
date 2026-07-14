@@ -1,0 +1,47 @@
+.signIn {
+  background: transparent;
+  border: 1px solid var(--ink);
+  color: var(--ink);
+  border-radius: var(--radius-pill);
+  padding: 7px 14px;
+  font-family: var(--font-body);
+  font-weight: 500;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.signIn:hover {
+  background: var(--ink);
+  color: #fff;
+}
+
+.loggedIn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-body);
+  font-size: 12.5px;
+}
+
+.email {
+  color: var(--ink-soft);
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link {
+  background: none;
+  border: none;
+  color: var(--seal);
+  font-family: var(--font-body);
+  font-weight: 500;
+  font-size: 12.5px;
+  cursor: pointer;
+  padding: 0;
+}
+
+.link:hover {
+  text-decoration: underline;
+}

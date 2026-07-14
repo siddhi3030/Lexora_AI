@@ -1,14 +1,22 @@
 """
-App factory. Phase 9 fills in the real query route on top of Phase 4's
-skeleton + health check, now that generation (Phase 7) and safety
-(Phase 8) exist to back it.
+App factory. Phase 9 filled in the real query route on top of Phase 4's
+skeleton + health check; Feature #5 adds account/session/document tables
+and routes on top of that.
 """
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+# Importing these registers User/UserSession/UserDocument/UserDocumentChunk
+# on the shared SQLAlchemy metadata (ingestion.db_models.Base) BEFORE
+# create_all_tables() runs below — table classes only get picked up by
+# Base.metadata.create_all() once Python has actually executed their
+# class bodies, which importing the module does as a side effect.
+import accounts.db_models  # noqa: F401
+from accounts.rls import apply_row_level_security
 from app.config import get_settings
-from app.routers import health, query
+from app.routers import auth, coverage, documents, health, query
+from ingestion.db import create_all_tables, get_admin_engine
 
 
 def create_app() -> FastAPI:
@@ -25,6 +33,18 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(query.router)
+    app.include_router(auth.router)
+    app.include_router(documents.router)
+    app.include_router(coverage.router)
+
+    # Idempotent on every startup — matches create_all_tables()'s own
+    # "safe to call repeatedly" contract, and means a fresh `docker
+    # compose up` needs no separate manual migration step for accounts.
+    # Both run as the admin (superuser) role: CREATE TABLE, ENABLE ROW
+    # LEVEL SECURITY, and CREATE POLICY all need privileges the regular
+    # app role (lexora_app) deliberately doesn't have.
+    create_all_tables()
+    apply_row_level_security(get_admin_engine())
 
     return app
 

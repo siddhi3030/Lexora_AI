@@ -18,6 +18,11 @@ class Settings(BaseSettings):
     )
     gemini_api_key: str | None = Field(default=None, alias="GEMINI_API_KEY")
     groq_api_key: str | None = Field(default=None, alias="GROQ_API_KEY")
+    document_encryption_key: str | None = Field(default=None, alias="DOCUMENT_ENCRYPTION_KEY")
+    """Base64-encoded 32 random bytes for AES-256-GCM (accounts/security.py). Also
+    read directly from the environment by accounts/security.py itself (matching
+    generation/providers.py's self-contained .env-loading pattern) — declared here
+    too so it shows up in Settings for anything that wants it via get_settings()."""
 
     # Comma-separated in the environment; the Vite dev server's origin is the
     # default so local frontend/backend integration works with zero setup.

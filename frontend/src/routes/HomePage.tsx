@@ -3,11 +3,13 @@ import { useSearchParams } from 'react-router';
 import { submitQuery } from '../api/answerService';
 import { AnswerCard } from '../components/answer/AnswerCard';
 import { ConsentNotice } from '../components/consent/ConsentNotice';
+import { CoverageSidebar } from '../components/coverage/CoverageSidebar';
 import { EmptyState } from '../components/feedback/EmptyState';
 import { ErrorState } from '../components/feedback/ErrorState';
 import { LoadingState } from '../components/feedback/LoadingState';
 import { QueryInput } from '../components/query/QueryInput';
 import { StatePicker } from '../components/query/StatePicker';
+import { useAuth } from '../contexts/useAuth';
 import { fetchMockAnswer, planQuery } from '../mock/answerService';
 import { detectState } from '../mock/indianStates';
 import type { AbstainReason, GenerationOutcome, LexoraAnswer } from '../types/answer';
@@ -27,11 +29,13 @@ const CONSENT_KEY = 'lexora_consent_ack';
 type Phase = 'idle' | 'awaiting_state' | 'loading' | 'answered' | 'abstained' | 'error';
 
 export function HomePage() {
+  const { user } = useAuth();
   const [query, setQuery] = useState('');
   const [phase, setPhase] = useState<Phase>('idle');
   const [answer, setAnswer] = useState<LexoraAnswer | null>(null);
   const [abstainReason, setAbstainReason] = useState<AbstainReason | null>(null);
   const [loadingStateName, setLoadingStateName] = useState<string | null>(null);
+  const [includePersonalDocuments, setIncludePersonalDocuments] = useState(false);
   const [consented, setConsented] = useState(
     () => USE_MOCK || sessionStorage.getItem(CONSENT_KEY) === 'true',
   );
@@ -57,7 +61,11 @@ export function HomePage() {
           abstain_reason: null,
           answer: a,
         }))
-      : submitQuery(q, { consentConfirmed: true, stateOverride });
+      : submitQuery(q, {
+          consentConfirmed: true,
+          stateOverride,
+          includePersonalDocuments: user ? includePersonalDocuments : false,
+        });
 
     outcomePromise
       .then((outcome) => {
@@ -131,11 +139,16 @@ export function HomePage() {
     <div className={styles.flow}>
       {pendingQuery && !consented && <ConsentNotice onAcknowledge={handleConsentAcknowledge} />}
 
+      <CoverageSidebar />
+
       <QueryInput
         value={query}
         onChange={setQuery}
         onSubmit={() => submit(query)}
         loading={phase === 'loading'}
+        showPersonalDocsToggle={!USE_MOCK && !!user}
+        includePersonalDocuments={includePersonalDocuments}
+        onIncludePersonalDocumentsChange={setIncludePersonalDocuments}
       />
 
       {phase === 'idle' && <EmptyState onExample={handleExample} />}

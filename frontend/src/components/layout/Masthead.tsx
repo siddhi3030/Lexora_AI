@@ -1,9 +1,13 @@
+import { AuthStatus } from './AuthStatus';
 import styles from './Masthead.module.css';
 
 /**
  * Masthead per lexora_ui_concept_v1.html: two-tone 30px seal (ink rings,
  * seal-green check), Zilla Slab wordmark, mono tagline, right-aligned
  * build note. The mockup masthead has no bottom rule and no surface band.
+ * `AuthStatus` (Feature #5) sits above the build note in that same
+ * right-aligned slot — the one place in the layout a persistent,
+ * always-visible account control belongs.
  */
 export function Masthead() {
   return (
@@ -34,11 +38,14 @@ export function Masthead() {
           <p className={styles.tagline}>Grounded in Indian law — not guesses</p>
         </div>
       </div>
-      <p className={styles.buildNote}>
-        Local prototype
-        <br />
-        Real backend, real sources
-      </p>
+      <div className={styles.right}>
+        <AuthStatus />
+        <p className={styles.buildNote}>
+          Local prototype
+          <br />
+          Real backend, real sources
+        </p>
+      </div>
     </header>
   );
 }

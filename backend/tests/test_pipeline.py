@@ -108,6 +108,7 @@ def test_blank_forum_is_normalized_to_none_and_flagged() -> None:
         state="Maharashtra",
         issue_tags=["employment_basics"],
         search_response=search_response,
+        personal_results=[],
         providers=[_StubProvider(forum="   ")],
     )
 
@@ -127,6 +128,7 @@ def test_populated_forum_is_kept_and_not_flagged() -> None:
         state="Maharashtra",
         issue_tags=["employment_basics"],
         search_response=search_response,
+        personal_results=[],
         providers=[_StubProvider(forum="Labour Commissioner's office")],
     )
 
@@ -145,6 +147,7 @@ def test_simplified_effective_date_adds_date_currency_limitation() -> None:
         state="Maharashtra",
         issue_tags=["employment_basics"],
         search_response=search_response,
+        personal_results=[],
         providers=[_StubProvider(forum="Labour Commissioner's office")],
     )
 
@@ -163,6 +166,7 @@ def test_confirmed_effective_date_adds_no_date_currency_limitation() -> None:
         state="Maharashtra",
         issue_tags=["employment_basics"],
         search_response=search_response,
+        personal_results=[],
         providers=[_StubProvider(forum="Labour Commissioner's office")],
     )
 
