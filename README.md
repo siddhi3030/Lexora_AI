@@ -1,124 +1,205 @@
 <div align="center">
 
-# Lexora
+# LexoraAI
 
-**A jurisdiction-aware, citation-verified RAG system for Indian legal information**
+### Citation-verified legal information for India
 
-[![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](backend/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white)](frontend/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-async_API-009688?logo=fastapi&logoColor=white)](backend/app/)
-[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)](frontend/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-pgvector-4169E1?logo=postgresql&logoColor=white)](backend/db/)
-[![License](https://img.shields.io/badge/budget-%240%20end--to--end-informational)](docs/project-context/05_TECH_ARCHITECTURE.md)
+LexoraAI is a jurisdiction-aware retrieval-augmented generation system that answers plain-language legal questions using retrieved statute text, deterministic safety checks, and verified citations.
+
+[![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)](backend/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)](backend/app/)
+[![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black)](frontend/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](frontend/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-pgvector-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](backend/db/)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)](docker-compose.yml)
+
+> **Legal disclaimer:** LexoraAI provides general legal information, not legal advice.
 
 </div>
 
 ---
 
-Lexora answers plain-language consumer legal questions for India — contract disputes, employment/wage issues, consumer protection — by retrieving and citing real statute text, never generating from parametric memory. Every claim traces to a source; every source is checked against a real citation before it ships.
+## Overview
 
-Built end to end (data ingestion → hybrid retrieval → grounded generation → safety layer → full-stack app) as a fully self-contained, $0-infrastructure system: free-tier LLM APIs, locally-run embedding/reranking models, and a local Postgres+pgvector store — no cloud spend anywhere in the stack.
+General-purpose language models can produce fluent legal answers while inventing sections, quotations, or citations. LexoraAI treats grounding as a system requirement rather than a prompt preference.
 
-## Why this project
+The application retrieves relevant statutory provisions before generation, restricts unsupported requests, verifies every displayed quotation against retrieved source text, and abstains when evidence is insufficient.
 
-Most RAG demos stop at "retrieve and summarize." Lexora is built around the failure modes that actually matter in a legal-information product:
+The initial corpus is intentionally narrow:
 
-- **Fabricated citations are treated as a hard failure, not a quality issue.** Every quote a model produces is checked as an exact, normalized substring of the real retrieved text before an answer ships — a bounded retry, then an honest abstention, never a best-effort guess.
-- **Retrieval strategy is chosen with evidence, not assumption.** A 21-query gold set shows hybrid (dense + lexical + citation-exact match, fused and reranked) beating dense-only retrieval across the board — and on exact-citation-style queries ("Section 15(3) of the Wages Act"), hybrid hits a perfect 1.000 Recall@5/MRR/nDCG@5 against dense-only's 0.43/0.36/0.38.
-- **Safety is enforced in code, not prompted for.** Scope/escalation decisions, consent gating before any third-party LLM call, and PII-redacted structured audit logging are deterministic pipeline steps — never left to a model's judgment.
-- **Every architectural decision is written down and justified** as a real ADR, including the ones that changed mid-build when reality disagreed with the plan.
+- Consumer Protection Act, 2019
+- Indian Contract Act, 1872
+- Payment of Wages Act, 1936
 
-## How it works
+## Key Features
 
-```
- User query
-     │
-     ▼
- State / jurisdiction check ──── ambiguous ──▶ clarify state before continuing
-     │ resolved
-     ▼
- Rule-based scope classifier ─── out of scope ──▶ deterministic escalation
-     │ in scope                                    (free legal aid resources,
-     ▼                                              zero LLM calls)
- Hybrid retrieval
-   dense (pgvector cosine) + lexical (full-text + exact citation lookup)
-   → Reciprocal Rank Fusion → cross-encoder rerank
-     │
-     ▼
- Confidence gate ──── low confidence ──▶ honest abstention (no guess)
-     │ confident
-     ▼
- Consent gate (DPDP) ──▶ LLM generation (Gemini, Groq fallback)
-     │
-     ▼
- Citation verification gate ── quote not found in source ──▶ bounded retry → abstain
-     │ verified
-     ▼
- Structured, source-cited answer + audit log entry
-```
-
-## Highlights
-
-| Area | What's real |
+| Area | Implementation |
 |---|---|
-| **Retrieval** | Hybrid dense + lexical + citation-exact search, RRF fusion, cross-encoder reranking, an empirically-derived abstention threshold — evaluated against a hand-built gold query set, not asserted |
-| **Generation** | Gemini primary / Groq fallback behind a provider-agnostic interface; structured-output enforcement; the model never invents citation metadata — only the retrieval pipeline supplies it |
-| **Anti-hallucination** | A normalized exact-substring citation gate rejects any quote that isn't verifiably real, with a bounded regeneration retry before the system abstains |
-| **Safety & compliance** | DPDP-aligned consent gating, PII-redacted structured audit logs with a configurable retention window, prompt-injection defenses (structural delimiting + heuristic detection), rule-based scope enforcement that a model can't override |
-| **Data pipeline** | Section-aware statute parsing (Chapter → Part → Section → Sub-section) of real government PDFs, hash-based dedup, document versioning |
-| **Engineering discipline** | 50+ automated tests, strict typing end to end (mypy `--strict`, TypeScript strict mode), linting/formatting gated by pre-commit hooks, 7 written ADRs for every major architecture decision |
+| **Grounded answers** | Generates responses from retrieved legal sources rather than relying only on model memory |
+| **Hybrid retrieval** | Combines dense vector search, lexical search, exact citation matching, reciprocal-rank fusion, and reranking |
+| **Citation verification** | Checks generated quotations against retrieved source text before displaying them |
+| **Safe abstention** | Returns an honest limitation when retrieval confidence or citation verification fails |
+| **Scope control** | Uses deterministic classification and escalation rules for unsupported or high-risk requests |
+| **Jurisdiction handling** | Requests clarification when location or jurisdiction is required |
+| **Consent gating** | Obtains user consent before sending relevant content to third-party model providers |
+| **Privacy-aware auditing** | Stores structured, privacy-minimized audit events with configurable retention |
+| **Document isolation** | Keeps personal uploads separated by account |
+| **Local-first setup** | Runs through Docker Compose with PostgreSQL and pgvector on the local machine |
 
-## Tech stack
+## System Architecture
 
-**Backend** — Python 3.12, FastAPI, SQLAlchemy, PostgreSQL + pgvector, `sentence-transformers` (local CPU embeddings + reranking), Gemini & Groq SDKs, `uv` for dependency management
+```mermaid
+flowchart TD
+    A[User Question] --> B[Jurisdiction Check]
+    B -->|Ambiguous| C[Request Clarification]
+    B -->|Resolved| D[Scope and Risk Classifier]
+    D -->|Unsupported or High Risk| E[Escalation or Refusal]
+    D -->|Supported| F[Hybrid Retrieval]
+    F --> G[Dense Search]
+    F --> H[Lexical and Citation Search]
+    G --> I[Reciprocal Rank Fusion]
+    H --> I
+    I --> J[Cross-Encoder Reranking]
+    J --> K{Confidence Sufficient?}
+    K -->|No| L[Abstain]
+    K -->|Yes| M[Consent Gate]
+    M --> N[Grounded Generation]
+    N --> O{Quotes Verified?}
+    O -->|No| P[Bounded Retry]
+    P --> O
+    O -->|Still Invalid| L
+    O -->|Yes| Q[Source-Cited Answer]
+    Q --> R[Privacy-Minimized Audit Event]
+```
 
-**Frontend** — React 19, TypeScript, Vite, CSS Modules with a token-based design system
+## Why LexoraAI Is Different
 
-**Infra** — Docker Compose (the only deployment target — no cloud hosting by design)
+### Citation verification is enforced in code
 
-## Getting started
+A generated quotation must match normalized text from a retrieved source. An invalid quotation triggers a bounded retry; persistent failure results in abstention rather than an unsupported answer.
 
-Requires Docker, Node ≥ 20.19, and free API keys from [Google AI Studio](https://aistudio.google.com) and [Groq](https://console.groq.com).
+### Retrieval is evaluated, not assumed
 
-```sh
-# Backend
+The project includes a gold query set for comparing dense-only and hybrid retrieval. This makes retrieval quality measurable instead of relying on a visually convincing demo.
+
+### Safety does not depend entirely on the model
+
+Scope checks, jurisdiction handling, consent, escalation, citation validation, and audit logging are implemented as explicit pipeline stages that cannot be bypassed by changing the prompt.
+
+### Architecture decisions are documented
+
+Major technical choices are recorded as Architecture Decision Records so that trade-offs, reversals, and limitations remain visible.
+
+## Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| **Frontend** | React 19, TypeScript, Vite, CSS Modules |
+| **Backend** | Python 3.12, FastAPI, SQLAlchemy |
+| **Database** | PostgreSQL, pgvector |
+| **Retrieval** | Dense embeddings, PostgreSQL full-text search, exact citation lookup, RRF, cross-encoder reranking |
+| **Generation** | Gemini primary provider, Groq fallback, provider-agnostic orchestration |
+| **Quality** | Pytest, strict typing, linting, formatting, pre-commit hooks |
+| **Infrastructure** | Docker Compose, local-first deployment |
+
+## Project Structure
+
+```text
+LexoraAI/
+├── backend/
+│   ├── app/             # FastAPI routes and application layer
+│   ├── ingestion/       # Statute parsing, chunking and versioned ingestion
+│   ├── retrieval/       # Dense, lexical, fusion and reranking pipeline
+│   ├── generation/      # LLM orchestration and grounded answer generation
+│   ├── db/              # Database models and migrations
+│   ├── tests/           # Backend automated tests
+│   └── docs/adr/        # Architecture Decision Records
+├── frontend/
+│   ├── src/api/         # Backend API client
+│   ├── src/components/  # Reusable interface components
+│   └── src/routes/      # Application routes and interaction flows
+├── docs/
+│   └── project-context/ # Architecture, compliance and evaluation notes
+└── docker-compose.yml   # Local application services
+```
+
+## Getting Started
+
+### Prerequisites
+
+- Docker and Docker Compose
+- Node.js 20.19 or newer
+- Python 3.12
+- `uv` Python package manager
+- Gemini API key
+- Groq API key
+
+### 1. Configure the backend
+
+```bash
 cd backend
-cp .env.example .env        # paste in your free Gemini + Groq keys
+cp .env.example .env
+```
+
+Add the required API keys and local configuration values to `.env`.
+
+### 2. Start backend services
+
+```bash
 docker compose up --build -d
-uv run python -m ingestion.cli ingest   # loads and section-parses the source Acts
-uv run python -m retrieval.embed        # embeds all chunks
+```
 
-# Frontend
-cd frontend
+### 3. Ingest and index the legal corpus
+
+```bash
+uv run python -m ingestion.cli ingest
+uv run python -m retrieval.embed
+```
+
+### 4. Start the frontend
+
+```bash
+cd ../frontend
 npm install
-npm run dev                 # → http://localhost:5173
+npm run dev
 ```
 
-See [`backend/README.md`](backend/README.md) and [`frontend/README.md`](frontend/README.md) for full setup, API details, and the test/lint commands.
+Open `http://localhost:5173` in the browser.
 
-## Project structure
+For detailed commands and troubleshooting, see [`backend/README.md`](backend/README.md) and [`frontend/README.md`](frontend/README.md).
 
-```
-backend/
-  ingestion/     # statute parsing, chunking, versioned ingestion pipeline
-  retrieval/     # hybrid search: dense + lexical + fusion + reranking
-  generation/    # LLM orchestration, citation gate, safety/consent/audit
-  app/           # FastAPI routes
-  docs/adr/      # architecture decision records
-frontend/
-  src/api/       # backend client
-  src/components/  # design-system components (query, answer, consent flows)
-  src/routes/    # application state machine
-docs/project-context/  # architecture, schema, compliance, and eval documentation
-```
+## Reliability and Safety Principles
+
+- Never present an unverified legal quotation.
+- Never fabricate citation metadata.
+- Abstain when retrieved evidence is weak.
+- Clearly separate legal information from legal advice.
+- Escalate emergencies, criminal matters, and unsupported high-risk requests.
+- Minimize personally identifiable information in logs.
+- Keep user-uploaded documents isolated between accounts.
+- Record known limitations rather than hiding them.
 
 ## Documentation
 
-- [`docs/project-context/05_TECH_ARCHITECTURE.md`](docs/project-context/05_TECH_ARCHITECTURE.md) — architecture rationale and the $0-budget constraint
-- [`docs/project-context/06_COMPLIANCE_SAFETY_CHECKLIST.md`](docs/project-context/06_COMPLIANCE_SAFETY_CHECKLIST.md) — the safety/compliance model this system is built against
-- [`backend/docs/adr/`](backend/docs/adr/) — 7 architecture decision records
-- [`docs/project-context/11_KNOWN_LIMITATIONS_BACKLOG.md`](docs/project-context/11_KNOWN_LIMITATIONS_BACKLOG.md) — an honest, maintained list of what's known-incomplete and why
+- [Technical Architecture](docs/project-context/05_TECH_ARCHITECTURE.md)
+- [Compliance and Safety Checklist](docs/project-context/06_COMPLIANCE_SAFETY_CHECKLIST.md)
+- [Known Limitations and Backlog](docs/project-context/11_KNOWN_LIMITATIONS_BACKLOG.md)
+- [Architecture Decision Records](backend/docs/adr/)
+
+## Limitations
+
+LexoraAI is a local prototype built around a deliberately limited legal corpus. It is not a law firm, does not establish a lawyer-client relationship, and should not be used as the sole basis for urgent or high-stakes legal decisions.
+
+## Contributing
+
+Contributions that improve retrieval quality, citation verification, regional-language support, accessibility, testing, or documentation are welcome. Open an issue before proposing major architectural changes.
 
 ---
 
-*General legal information, not legal advice. Every citation traces to a retrieved official source — Lexora never generates one from memory.*
+<div align="center">
+
+**Built by [Siddhi Gupta](https://github.com/siddhi3030)**
+
+*Retrieved first. Verified before display. Honest when uncertain.*
+
+</div>
