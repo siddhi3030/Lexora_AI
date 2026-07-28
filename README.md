@@ -3,7 +3,8 @@
 <img src="https://capsule-render.vercel.app/api?type=waving&color=0:7C3AED,45:2563EB,100:06B6D4&height=220&section=header&text=LexoraAI&fontSize=64&fontColor=ffffff&animation=fadeIn&fontAlignY=38&desc=Citation-verified%20legal%20information%20for%20India&descSize=20&descAlignY=60" alt="LexoraAI banner" />
 
 <p>
-  <strong>A jurisdiction-aware retrieval-augmented generation system that answers plain-language legal questions using retrieved statute text, deterministic safety checks, and verified citations.</strong>
+  <strong>Understand Indian law. Compare documents. Spot risky clauses.<br />
+  Get grounded answers in English or Hindi—with citations you can verify.</strong>
 </p>
 
 <p>
@@ -14,6 +15,7 @@
   <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
   <img src="https://img.shields.io/badge/pgvector-7C3AED?style=for-the-badge" alt="pgvector" />
   <img src="https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker Compose" />
+  <img src="https://img.shields.io/badge/English_%7C_हिन्दी-Bilingual-FF9933?style=for-the-badge" alt="English and Hindi" />
 </p>
 
 <p>
@@ -28,11 +30,11 @@
 
 ---
 
-## ✨ What LexoraAI Does
+## ✨ Legal information that shows its work
 
-LexoraAI is built to reduce one of the biggest risks in consumer-facing legal AI: fluent answers that contain unsupported claims or fabricated citations.
+LexoraAI is a bilingual, jurisdiction-aware legal information assistant for India. It helps people ask plain-language legal questions, understand their own documents, compare agreements, and identify clauses that deserve closer attention.
 
-Instead of generating from model memory alone, LexoraAI retrieves relevant statutory text first, evaluates whether the request is supported, generates only from retrieved evidence, verifies quotations against the source, and abstains when confidence is insufficient.
+Instead of relying on model memory alone, LexoraAI retrieves relevant statutory text, evaluates whether the request is supported, generates from the retrieved evidence, and verifies quotations before displaying them. When the evidence is weak, it says so.
 
 The initial corpus is deliberately narrow:
 
@@ -42,46 +44,46 @@ The initial corpus is deliberately narrow:
 
 ---
 
-## 🧩 Core Capabilities
+## 🌟 Feature Highlights
 
 <table>
 <tr>
 <td width="33%" align="center" valign="top">
 
-### 🛡️ Citation Verified
-Every displayed quote is checked against retrieved source text before it reaches the user.
+### 💬 Grounded Legal Q&A
+Ask questions in everyday language and receive structured, source-cited legal information.
 
 </td>
 <td width="33%" align="center" valign="top">
 
-### ⚖️ Jurisdiction Aware
-The system requests clarification when state or jurisdiction is required for a reliable answer.
+### 🇮🇳 English + हिन्दी
+Switch languages across the interface and receive answers in the language you selected.
 
 </td>
 <td width="33%" align="center" valign="top">
 
-### 🔒 Privacy First
-Consent gating, privacy-minimized audit logs, and account-level document isolation are built into the pipeline.
+### 📑 Smart Summaries
+Turn one or multiple uploaded documents into clear, focused summaries.
 
 </td>
 </tr>
 <tr>
 <td width="33%" align="center" valign="top">
 
-### 🚨 Safety by Design
-Scope checks, refusals, abstention, and escalation are implemented in code rather than left entirely to prompting.
+### 🔍 Document Comparison
+Compare documents clause by clause and surface meaningful differences.
 
 </td>
 <td width="33%" align="center" valign="top">
 
-### 📄 Personal Document RAG
-Users can upload documents and retrieve grounded answers without mixing data across accounts.
+### 🛡️ Risk Scanning
+Scan documents for potentially risky language, with evidence and plain-language explanations.
 
 </td>
 <td width="33%" align="center" valign="top">
 
-### 📊 Audit & Traceability
-Structured audit events make retrieval, generation, consent, and safety decisions easier to inspect.
+### 🔐 Private by Design
+Consent gates, minimized audit logs, and account-level isolation protect personal documents.
 
 </td>
 </tr>
@@ -89,7 +91,20 @@ Structured audit events make retrieval, generation, consent, and safety decision
 
 ---
 
-## 🔍 Why It Is Different
+## 🧭 How LexoraAI helps
+
+| Need | Experience |
+|---|---|
+| **Ask a legal question** | Select your state, ask naturally, and receive a structured answer with sources and next steps |
+| **Understand a document** | Upload a document and generate a concise, plain-language summary |
+| **Compare agreements** | Select documents and review clause-level additions, removals, and changes |
+| **Review before signing** | Scan a document for risky clauses and see why each finding matters |
+| **Continue the conversation** | Ask follow-up questions while preserving the relevant context |
+| **Use Hindi** | Switch the interface and answer language between English and Hindi |
+
+---
+
+## 🔍 Safety is part of the architecture
 
 | Area | What LexoraAI enforces |
 |---|---|
@@ -108,9 +123,13 @@ Structured audit events make retrieval, generation, consent, and safety decision
 
 ```mermaid
 flowchart TD
-    A[User Question] --> B[Jurisdiction Check]
-    B -->|Ambiguous| C[Request Clarification]
-    B -->|Resolved| D[Scope and Risk Classifier]
+    A[Question or Document] --> B{Choose a workflow}
+    B -->|Legal question| C[Jurisdiction and scope checks]
+    B -->|Summarize| S[Document summary pipeline]
+    B -->|Compare| T[Clause comparison pipeline]
+    B -->|Scan| U[Risk scanning pipeline]
+    C -->|Ambiguous| V[Request clarification]
+    C -->|Resolved| D[Scope and risk classifier]
     D -->|Unsupported / High Risk| E[Escalation or Refusal]
     D -->|Supported| F[Hybrid Retrieval]
     F --> G[Dense Vector Search]
@@ -127,7 +146,14 @@ flowchart TD
     P --> O
     O -->|Still Invalid| L
     O -->|Yes| Q[Source-Cited Answer]
-    Q --> R[Privacy-Minimized Audit Event]
+    S --> W[Structured result]
+    T --> W
+    U --> W
+    Q --> X{Selected language}
+    W --> X
+    X -->|English| R[Explainable user result]
+    X -->|Hindi| R
+    R --> Y[Privacy-minimized audit event]
 ```
 
 ---
@@ -179,9 +205,10 @@ LexoraAI/
 ├── frontend/
 │   ├── src/api/         # Backend API client
 │   ├── src/components/  # Reusable interface components
+│   ├── src/locales/     # English and Hindi translations
 │   └── src/routes/      # Application routes and interaction flows
 ├── docs/project-context/ # Architecture, compliance and evaluation notes
-└── docker-compose.yml    # Local application services
+└── backend/docker-compose.yml # Local application services
 ```
 
 ---
@@ -206,7 +233,7 @@ cp .env.example .env
 
 Add the required API keys and local configuration values to `.env`.
 
-### 2. Start the backend and database
+### 2. Start the API and database
 
 ```bash
 docker compose up --build -d
@@ -233,6 +260,26 @@ For detailed setup and troubleshooting, see [`backend/README.md`](backend/README
 
 ---
 
+## 🧪 Quality Checks
+
+The repository uses a pre-commit pipeline for frontend linting, formatting and type-checking, plus backend linting and formatting.
+
+```bash
+# Frontend
+cd frontend
+npm run lint
+npm run format:check
+npm run typecheck
+
+# Backend
+cd ../backend
+uv run ruff check .
+uv run ruff format --check .
+uv run pytest -q
+```
+
+---
+
 ## ✅ Reliability and Safety Principles
 
 - Never display an unverified legal quotation.
@@ -248,6 +295,7 @@ For detailed setup and troubleshooting, see [`backend/README.md`](backend/README
 
 ## 📚 Documentation
 
+- [Feature Inventory](docs/project-context/00_FEATURE_INVENTORY.md)
 - [Technical Architecture](docs/project-context/05_TECH_ARCHITECTURE.md)
 - [Compliance and Safety Checklist](docs/project-context/06_COMPLIANCE_SAFETY_CHECKLIST.md)
 - [Known Limitations and Backlog](docs/project-context/11_KNOWN_LIMITATIONS_BACKLOG.md)
