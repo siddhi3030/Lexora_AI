@@ -102,3 +102,14 @@
   background: var(--ink);
   color: #fff;
 }
+
+@media (max-width: 520px) {
+  .overlay {
+    padding: 12px;
+  }
+
+  .dialog {
+    max-height: calc(100dvh - 24px);
+    padding: 20px;
+  }
+}

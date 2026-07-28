@@ -25,7 +25,14 @@ from __future__ import annotations
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
-_RLS_TABLES = ("user_documents", "user_document_chunks")
+_RLS_TABLES = (
+    "user_documents",
+    "user_document_chunks",
+    # Feature #4 (multi-turn conversation) — same isolation pattern,
+    # added here rather than a second RLS-application mechanism.
+    "conversations",
+    "conversation_messages",
+)
 
 CURRENT_USER_SETTING = "app.current_user_id"
 

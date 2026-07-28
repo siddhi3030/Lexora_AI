@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import styles from './DraftLetterModal.module.css';
 
 /**
@@ -13,6 +14,7 @@ function Var({ children }: { children: string }) {
 }
 
 export function DraftLetterModal({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -35,21 +37,21 @@ export function DraftLetterModal({ onClose }: { onClose: () => void }) {
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className={styles.heading} id="letter-title">
-          Demand letter — draft preview
+          {t('draftLetter.heading')}
         </h2>
-        <p className={styles.subheading}>
-          Security-deposit refund demand · template for Maharashtra
-        </p>
+        <p className={styles.subheading}>{t('draftLetter.subheading')}</p>
 
         <div className={styles.sheet}>
           <p>
-            To: <Var>landlord’s full name</Var>, <Var>landlord’s address</Var>
+            {t('draftLetter.toLine')} <Var>landlord’s full name</Var>, <Var>landlord’s address</Var>
           </p>
           <p>
-            From: <Var>your full name</Var>, <Var>your address</Var> · Date: <Var>date</Var>
+            {t('draftLetter.fromLine')} <Var>your full name</Var>, <Var>your address</Var> ·{' '}
+            {t('draftLetter.dateLine')} <Var>date</Var>
           </p>
           <p>
-            Subject: Demand for refund of security deposit of ₹<Var>amount</Var>
+            {t('draftLetter.subjectLine')}
+            <Var>amount</Var>
           </p>
           <p>
             I was a tenant at <Var>rental property address</Var> under the lease dated{' '}
@@ -71,17 +73,15 @@ export function DraftLetterModal({ onClose }: { onClose: () => void }) {
         </div>
 
         <p className={styles.note} id="letter-note">
-          This stays template-driven: Lexora fills your details into a reviewed format — it never
-          writes new legal claims. Generation isn’t connected yet; this button goes live with the
-          backend (Phase 9).
+          {t('draftLetter.note')}
         </p>
 
         <div className={styles.actions}>
           <button className={styles.secondary} type="button" onClick={onClose} ref={closeRef}>
-            Close
+            {t('draftLetter.close')}
           </button>
           <button className={styles.primary} type="button" disabled aria-describedby="letter-note">
-            Download PDF
+            {t('draftLetter.downloadPdf')}
           </button>
         </div>
       </div>

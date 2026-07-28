@@ -16,6 +16,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
 from accounts import repository as accounts_repository
+from accounts.consent import is_document_consent_current
 from accounts.db_models import User
 from app.deps import SESSION_COOKIE_NAME, get_current_user, get_db
 
@@ -44,7 +45,10 @@ def _user_response(user: User) -> UserResponse:
     return UserResponse(
         user_id=user.user_id,
         email=user.email,
-        document_llm_consent_given=user.document_llm_consent_at is not None,
+        # Part A: "given" means "given AND current version" — a stale
+        # pre-Feature-#3 consent must not read as satisfied just because
+        # document_llm_consent_at is non-NULL. See accounts/consent.py.
+        document_llm_consent_given=is_document_consent_current(user),
     )
 
 

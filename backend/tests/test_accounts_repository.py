@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from accounts import repository as accounts_repository
+from accounts.consent import CURRENT_DOCUMENT_CONSENT_VERSION
 from accounts.db_models import User, UserDocumentChunk, UserSession
 from accounts.rls import set_current_user
 from accounts.security import generate_session_token, hash_session_token
@@ -177,11 +178,33 @@ def test_document_crud_and_chunk_cascade_delete(db: Session, cleanup_users: list
     assert remaining_chunks == []  # cascade-deleted at the DB level
 
 
-def test_record_document_llm_consent_is_idempotent(db: Session, cleanup_users: list[str]) -> None:
+def test_record_document_llm_consent_sets_timestamp_and_current_version(
+    db: Session, cleanup_users: list[str]
+) -> None:
     user = accounts_repository.create_user(db, email=_unique_email(), password="pw")
     db.commit()
     cleanup_users.append(user.user_id)
     assert user.document_llm_consent_at is None
+    assert user.document_llm_consent_version is None
+
+    accounts_repository.record_document_llm_consent(db, user_id=user.user_id)
+    db.commit()
+    first = accounts_repository.get_user(db, user.user_id)
+    assert first is not None
+    assert first.document_llm_consent_at is not None
+    assert first.document_llm_consent_version == CURRENT_DOCUMENT_CONSENT_VERSION
+
+
+def test_record_document_llm_consent_re_confirmation_advances_timestamp(
+    db: Session, cleanup_users: list[str]
+) -> None:
+    """Part A: calling this again (e.g. re-confirming after a version bump) must actually
+    update the stored timestamp/version, not leave the account looking permanently stuck on
+    whatever it first agreed to — an account that never re-confirms should never look
+    "current" just because it once was."""
+    user = accounts_repository.create_user(db, email=_unique_email(), password="pw")
+    db.commit()
+    cleanup_users.append(user.user_id)
 
     accounts_repository.record_document_llm_consent(db, user_id=user.user_id)
     db.commit()
@@ -194,4 +217,6 @@ def test_record_document_llm_consent_is_idempotent(db: Session, cleanup_users: l
     db.commit()
     second = accounts_repository.get_user(db, user.user_id)
     assert second is not None
-    assert second.document_llm_consent_at == first_timestamp  # unchanged, not overwritten
+    assert second.document_llm_consent_at is not None
+    assert second.document_llm_consent_at >= first_timestamp
+    assert second.document_llm_consent_version == CURRENT_DOCUMENT_CONSENT_VERSION

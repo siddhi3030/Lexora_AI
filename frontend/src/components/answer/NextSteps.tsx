@@ -2,7 +2,14 @@ import { useState } from 'react';
 import { DraftLetterModal } from './DraftLetterModal';
 import styles from './NextSteps.module.css';
 
-const LETTER_PATTERN = /\b(letter|draft)\b/i;
+/**
+ * Matches both English and Hindi phrasing: `next_steps` entries are
+ * backend-generated text that may already be translated for display
+ * (Phase A, `translate_for_display()`) by the time this component sees
+ * them, so an English-only pattern would silently stop opening the
+ * draft-letter modal once a user switches to Hindi.
+ */
+const LETTER_PATTERN = /\b(letter|draft)\b|पत्र|मसौदा|ड्राफ्ट/i;
 
 /**
  * next_steps as secondary pill buttons per the mockup. The draft-letter

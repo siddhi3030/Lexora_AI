@@ -24,7 +24,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ingestion.db_models import Chunk, Document
@@ -67,12 +67,18 @@ def detect_act_hint(query: str) -> str | None:
     return None
 
 
-def citation_lookup(session: Session, query: str, *, k: int = 5) -> list[LexicalHit]:
+def citation_lookup(
+    session: Session, query: str, *, k: int = 5, state: str | None = None
+) -> list[LexicalHit]:
+    """state: see retrieval/dense.py::dense_search's docstring — same jurisdiction-filter
+    semantics, applied here too since an exact section-number match could otherwise collide
+    across a central Act and an out-of-state Act sharing the same section numeral."""
     m = _CITATION_PATTERN.search(query)
     if not m:
         return []
     section_number, subsection_number = m.group(1).upper(), m.group(2)
 
+    act_hint = detect_act_hint(query)
     stmt = select(Chunk).where(func.upper(Chunk.section_number) == section_number)
     if subsection_number:
         stmt = stmt.where(Chunk.subsection_number == subsection_number)
@@ -82,11 +88,12 @@ def citation_lookup(session: Session, query: str, *, k: int = 5) -> list[Lexical
         # if the section has no single whole-section row.
         stmt = stmt.order_by(Chunk.subsection_number.is_not(None))
 
-    act_hint = detect_act_hint(query)
-    if act_hint:
-        stmt = stmt.join(Document, Chunk.doc_id == Document.doc_id).where(
-            func.lower(Document.act_short_title) == act_hint.lower()
-        )
+    if act_hint or state is not None:
+        stmt = stmt.join(Document, Chunk.doc_id == Document.doc_id)
+        if act_hint:
+            stmt = stmt.where(func.lower(Document.act_short_title) == act_hint.lower())
+        if state is not None:
+            stmt = stmt.where(or_(Document.jurisdiction == "IN", Document.jurisdiction == state))
 
     rows = session.scalars(stmt.limit(k)).all()
     return [
@@ -94,31 +101,38 @@ def citation_lookup(session: Session, query: str, *, k: int = 5) -> list[Lexical
     ]
 
 
-def full_text_search(session: Session, query: str, *, k: int = 10) -> list[LexicalHit]:
+def full_text_search(
+    session: Session, query: str, *, k: int = 10, state: str | None = None
+) -> list[LexicalHit]:
+    """state: see retrieval/dense.py::dense_search's docstring."""
     tsquery = func.websearch_to_tsquery("english", query)
     tsvector = func.to_tsvector("english", Chunk.chunk_text)
     rank = func.ts_rank(tsvector, tsquery)
 
-    rows = session.execute(
-        select(Chunk, rank.label("rank"))
-        .where(tsvector.op("@@")(tsquery))
-        .order_by(rank.desc())
-        .limit(k)
-    ).all()
+    stmt = select(Chunk, rank.label("rank")).where(tsvector.op("@@")(tsquery))
+    if state is not None:
+        stmt = stmt.join(Document, Chunk.doc_id == Document.doc_id).where(
+            or_(Document.jurisdiction == "IN", Document.jurisdiction == state)
+        )
+    stmt = stmt.order_by(rank.desc()).limit(k)
+
+    rows = session.execute(stmt).all()
     return [
         LexicalHit(chunk_id=chunk.chunk_id, score=float(r), chunk=chunk, matched_via="full_text")
         for chunk, r in rows
     ]
 
 
-def lexical_search(session: Session, query: str, *, k: int = 10) -> list[LexicalHit]:
+def lexical_search(
+    session: Session, query: str, *, k: int = 10, state: str | None = None
+) -> list[LexicalHit]:
     """Citation-exact hits first (deduplicated), then full-text hits filling the remainder."""
-    citation_hits = citation_lookup(session, query, k=k)
+    citation_hits = citation_lookup(session, query, k=k, state=state)
     seen = {h.chunk_id for h in citation_hits}
 
     remaining = max(0, k - len(citation_hits))
-    text_hits = [h for h in full_text_search(session, query, k=k) if h.chunk_id not in seen][
-        :remaining
-    ]
+    text_hits = [
+        h for h in full_text_search(session, query, k=k, state=state) if h.chunk_id not in seen
+    ][:remaining]
 
     return citation_hits + text_hits

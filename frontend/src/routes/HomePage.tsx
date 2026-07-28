@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { submitQuery } from '../api/answerService';
 import { AnswerCard } from '../components/answer/AnswerCard';
+import { FollowupThread } from '../components/answer/FollowupThread';
 import { ConsentNotice } from '../components/consent/ConsentNotice';
 import { CoverageSidebar } from '../components/coverage/CoverageSidebar';
-import { EmptyState } from '../components/feedback/EmptyState';
 import { ErrorState } from '../components/feedback/ErrorState';
 import { LoadingState } from '../components/feedback/LoadingState';
 import { QueryInput } from '../components/query/QueryInput';
@@ -29,10 +30,16 @@ const CONSENT_KEY = 'lexora_consent_ack';
 type Phase = 'idle' | 'awaiting_state' | 'loading' | 'answered' | 'abstained' | 'error';
 
 export function HomePage() {
+  const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const [query, setQuery] = useState('');
   const [phase, setPhase] = useState<Phase>('idle');
   const [answer, setAnswer] = useState<LexoraAnswer | null>(null);
+  // The exact query text that produced `answer` — separate from the live
+  // `query` textarea state (which the user may go on editing) and from
+  // `lastRun` (a ref, unsafe to read during render). Feature #4 needs
+  // this to seed a follow-up conversation with the real first exchange.
+  const [answeredQuery, setAnsweredQuery] = useState('');
   const [abstainReason, setAbstainReason] = useState<AbstainReason | null>(null);
   const [loadingStateName, setLoadingStateName] = useState<string | null>(null);
   const [includePersonalDocuments, setIncludePersonalDocuments] = useState(false);
@@ -65,6 +72,7 @@ export function HomePage() {
           consentConfirmed: true,
           stateOverride,
           includePersonalDocuments: user ? includePersonalDocuments : false,
+          preferredLanguage: i18n.resolvedLanguage === 'hi' ? 'hi' : 'en',
         });
 
     outcomePromise
@@ -79,6 +87,7 @@ export function HomePage() {
           return;
         }
         setAnswer(outcome.answer);
+        setAnsweredQuery(q);
         setPhase('answered');
       })
       .catch(() => {
@@ -118,11 +127,6 @@ export function HomePage() {
     }
   };
 
-  const handleExample = (example: string) => {
-    setQuery(example);
-    submit(example);
-  };
-
   // Dev/testing trigger: /?q=… pre-fills and submits, so every state of the
   // flow is reachable from a URL (used by the headless screenshot checks).
   useEffect(() => {
@@ -139,43 +143,63 @@ export function HomePage() {
     <div className={styles.flow}>
       {pendingQuery && !consented && <ConsentNotice onAcknowledge={handleConsentAcknowledge} />}
 
-      <CoverageSidebar />
+      <div className={styles.layout}>
+        <CoverageSidebar />
+        <div className={styles.mainContent}>
+          <section className={styles.hero} aria-labelledby="legal-assistant-heading">
+            <div>
+              <p className={styles.eyebrow}>{t('query.heroEyebrow')}</p>
+              <h2 id="legal-assistant-heading">{t('query.heroHeading')}</h2>
+              <p className={styles.heroCopy}>{t('query.heroCopy')}</p>
+            </div>
+            <ul className={styles.trustBadges} aria-label={t('query.trustBadgesLabel')}>
+              <li>{t('query.trustOfficialSources')}</li>
+              <li>{t('query.trustSectionCitations')}</li>
+              <li>{t('query.trustAiResearch')}</li>
+            </ul>
+          </section>
+          <QueryInput
+            value={query}
+            onChange={setQuery}
+            onSubmit={() => submit(query)}
+            loading={phase === 'loading'}
+            showPersonalDocsToggle={!USE_MOCK && !!user}
+            includePersonalDocuments={includePersonalDocuments}
+            onIncludePersonalDocumentsChange={setIncludePersonalDocuments}
+          />
 
-      <QueryInput
-        value={query}
-        onChange={setQuery}
-        onSubmit={() => submit(query)}
-        loading={phase === 'loading'}
-        showPersonalDocsToggle={!USE_MOCK && !!user}
-        includePersonalDocuments={includePersonalDocuments}
-        onIncludePersonalDocumentsChange={setIncludePersonalDocuments}
-      />
-
-      {phase === 'idle' && <EmptyState onExample={handleExample} />}
-      {phase === 'awaiting_state' && (
-        <StatePicker onPick={(state) => run(lastRun.current.query, state)} />
-      )}
-      {phase === 'loading' && <LoadingState state={loadingStateName} />}
-      {phase === 'abstained' && (
-        <ErrorState
-          variant="abstained"
-          abstainReason={abstainReason ?? undefined}
-          onRetry={() => run(lastRun.current.query, lastRun.current.state)}
-        />
-      )}
-      {phase === 'error' && (
-        <ErrorState onRetry={() => run(lastRun.current.query, lastRun.current.state)} />
-      )}
-      {phase === 'answered' && answer && (
-        <div>
-          {USE_MOCK && (
-            <p className={styles.mockNotice}>
-              Mock data · {answer.answer_id} · not real legal content
-            </p>
+          {phase === 'awaiting_state' && (
+            <StatePicker onPick={(state) => run(lastRun.current.query, state)} />
           )}
-          <AnswerCard answer={answer} />
+          {phase === 'loading' && <LoadingState state={loadingStateName} />}
+          {phase === 'abstained' && (
+            <ErrorState
+              variant="abstained"
+              abstainReason={abstainReason ?? undefined}
+              onRetry={() => run(lastRun.current.query, lastRun.current.state)}
+            />
+          )}
+          {phase === 'error' && (
+            <ErrorState onRetry={() => run(lastRun.current.query, lastRun.current.state)} />
+          )}
+          {phase === 'answered' && answer && (
+            <div>
+              {USE_MOCK && (
+                <p className={styles.mockNotice}>
+                  {t('query.mockNotice', { answerId: answer.answer_id })}
+                </p>
+              )}
+              <AnswerCard answer={answer} />
+              {!USE_MOCK && user && (
+                <FollowupThread
+                  seedQuery={answeredQuery}
+                  seedOutcome={{ kind: 'answer', abstain_reason: null, answer }}
+                />
+              )}
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

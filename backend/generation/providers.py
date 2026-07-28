@@ -28,6 +28,11 @@ from pydantic import BaseModel
 
 _ENV_LOADED = False
 
+# A local UI request must never remain in a loading state indefinitely when
+# an upstream provider stalls.  The caller already has a second provider as
+# a fallback, so a bounded attempt gives the fallback a chance to answer.
+LLM_REQUEST_TIMEOUT_SECONDS = 20
+
 
 def _load_dotenv_once() -> None:
     """Minimal .env loader, matching ingestion/db.py's approach — no new dependency."""
@@ -86,7 +91,10 @@ class GeminiProvider:
         from google import genai
         from google.genai import types
 
-        client = genai.Client(api_key=self.api_key)
+        client = genai.Client(
+            api_key=self.api_key,
+            http_options=types.HttpOptions(timeout=LLM_REQUEST_TIMEOUT_SECONDS * 1000),
+        )
         response = client.models.generate_content(
             model=self.model,
             contents=f"{request.developer_prompt}\n\n{request.user_content}",
@@ -112,7 +120,13 @@ class GroqProvider:
     def generate(self, request: GenerationRequest, schema: type[BaseModel]) -> str:
         from groq import Groq
 
-        client = Groq(api_key=self.api_key)
+        client = Groq(
+            api_key=self.api_key,
+            timeout=LLM_REQUEST_TIMEOUT_SECONDS,
+            # The pipeline provides a Gemini/Groq fallback itself. Avoid a
+            # second layer of provider retries extending a visible request.
+            max_retries=0,
+        )
         schema_json = json.dumps(schema.model_json_schema())
         developer_with_schema = (
             f"{request.developer_prompt}\n\n"

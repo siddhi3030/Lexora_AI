@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { LexoraAnswer } from '../../types/answer';
 import { ConfidenceMeter, ConfidencePill } from './ConfidenceMeter';
 import { DisclaimerFooter } from './DisclaimerFooter';
@@ -17,12 +18,13 @@ import styles from './AnswerCard.module.css';
  * raised surfaces).
  */
 export function AnswerCard({ answer }: { answer: LexoraAnswer }) {
+  const { t } = useTranslation();
   if (answer.escalation_required) {
     return <EscalationScreen answer={answer} />;
   }
 
   return (
-    <section className={styles.answer} aria-label="Answer">
+    <section className={styles.answer} aria-label={t('answer.answerSectionLabel')}>
       <div className={styles.strip}>
         <JurisdictionBadge jurisdiction={answer.jurisdiction} />
         <ConfidencePill confidence={answer.jurisdiction.confidence} />
@@ -32,7 +34,7 @@ export function AnswerCard({ answer }: { answer: LexoraAnswer }) {
 
       {answer.sources.length > 0 && (
         <>
-          <span className={styles.sectionLabel}>Sources</span>
+          <span className={styles.sectionLabel}>{t('answer.sources')}</span>
           {answer.sources.map((source) => (
             <SourceCard key={source.source_id} source={source} />
           ))}

@@ -54,3 +54,14 @@
 .primary:hover {
   background: var(--ink-hover);
 }
+
+@media (max-width: 520px) {
+  .overlay {
+    padding: 16px;
+  }
+
+  .dialog {
+    max-height: calc(100dvh - 32px);
+    padding: 20px;
+  }
+}

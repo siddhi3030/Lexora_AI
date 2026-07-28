@@ -26,7 +26,10 @@ class Settings(BaseSettings):
 
     # Comma-separated in the environment; the Vite dev server's origin is the
     # default so local frontend/backend integration works with zero setup.
-    cors_allowed_origins: str = Field(default="http://localhost:5173", alias="CORS_ALLOWED_ORIGINS")
+    cors_allowed_origins: str = Field(
+        default="http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174",
+        alias="CORS_ALLOWED_ORIGINS",
+    )
 
     @property
     def cors_origins(self) -> list[str]:

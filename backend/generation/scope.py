@@ -48,25 +48,35 @@ OUT_OF_SCOPE_PATTERNS: dict[str, re.Pattern[str]] = {
     ),
 }
 
-# In-scope practice areas — only the 3 with real ingested sources
-# (Phase 5). Landlord-tenant is a known gap (no central Act ingested,
-# see the backlog) — deliberately not classified as in-scope here even
-# though it's named in 01_PROJECT_BRIEF.md, since claiming it's answerable
-# would be worse than abstaining on it via "unclassified".
+# In-scope practice areas — the ones with real ingested sources (Phase 5 +
+# the 5-source corpus expansion). Landlord-tenant is a known gap (no
+# central Act ingested, see the backlog) — deliberately not classified as
+# in-scope here even though it's named in 01_PROJECT_BRIEF.md, since
+# claiming it's answerable would be worse than abstaining on it via
+# "unclassified".
 IN_SCOPE_PATTERNS: dict[str, re.Pattern[str]] = {
     "contract_explanation": re.compile(
         r"\b(contract|agreement|breach|indemnity|guarantee|surety|bailment|void agreement|"
-        r"consideration|damages for breach)\b",
+        r"consideration|damages for breach|sale of goods|defective goods|implied warranty|"
+        r"implied condition|buyer|seller|goods purchased)\b",
         re.IGNORECASE,
     ),
     "employment_basics": re.compile(
         r"\b(wages|salary|employer|employee|deduction from (?:pay|wages)|fine.*employer|"
-        r"wage period|payment of wages)\b",
+        r"wage period|payment of wages|code on wages|working hours|shop.*establishment|"
+        r"termination|notice period.*employ|leave (?:policy|entitlement))\b",
         re.IGNORECASE,
     ),
     "consumer_protection": re.compile(
         r"\b(defective|refund|consumer complaint|consumer commission|unfair trade practice|"
-        r"e-commerce|deficiency in service|warranty)\b",
+        r"e-commerce|deficiency in service|warranty|online (?:shopping|seller|marketplace)|"
+        r"online platform)\b",
+        re.IGNORECASE,
+    ),
+    "small_claims_procedure": re.compile(
+        r"\b(small claims?|small cause court|summary suit|summary procedure|recovery of "
+        r"money|sue (?:someone|for)|money (?:owed|due)|unpaid loan|dishonoured cheque|"
+        r"cheque bounce|promissory note|civil suit)\b",
         re.IGNORECASE,
     ),
 }

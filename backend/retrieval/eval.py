@@ -87,17 +87,17 @@ def _aggregate(rows: list[QueryMetrics]) -> AggregateMetrics:
 
 
 def run_dense_only(session: Session, gold: GoldQuery) -> QueryMetrics:
-    hits = dense_search(session, gold.query, k=K)
+    hits = dense_search(session, gold.query, k=K, state=gold.state)
     return _score_ranking(gold, [h.chunk_id for h in hits])
 
 
 def run_lexical_only(session: Session, gold: GoldQuery) -> QueryMetrics:
-    hits = lexical_search(session, gold.query, k=K)
+    hits = lexical_search(session, gold.query, k=K, state=gold.state)
     return _score_ranking(gold, [h.chunk_id for h in hits])
 
 
 def run_hybrid(session: Session, gold: GoldQuery) -> QueryMetrics:
-    response = hybrid_search(session, gold.query, top_k=K)
+    response = hybrid_search(session, gold.query, top_k=K, state=gold.state)
     return _score_ranking(gold, [r.chunk_id for r in response.results])
 
 

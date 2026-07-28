@@ -89,6 +89,16 @@
   margin-bottom: 10px;
 }
 
+.originalTextLabel {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  margin-bottom: 6px;
+}
+
 .quote {
   border-left: 2px solid var(--gold);
   padding-left: 12px;

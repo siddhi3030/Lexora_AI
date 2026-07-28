@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import styles from './QueryInput.module.css';
 
 interface QueryInputProps {
@@ -20,7 +22,16 @@ export function QueryInput({
   includePersonalDocuments = false,
   onIncludePersonalDocumentsChange,
 }: QueryInputProps) {
+  const { t } = useTranslation();
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const canSubmit = !loading && value.trim().length > 0;
+
+  useEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    textarea.style.height = 'auto';
+    textarea.style.height = `${Math.max(textarea.scrollHeight, 152)}px`;
+  }, [value]);
 
   return (
     <form
@@ -31,14 +42,15 @@ export function QueryInput({
       }}
     >
       <label className={styles.label} htmlFor="query">
-        Describe your situation
+        {t('query.label')}
       </label>
       <textarea
         id="query"
+        ref={textareaRef}
         className={styles.textarea}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        placeholder="e.g. My landlord in Mumbai is not returning my ₹50,000 security deposit. What can I do?"
+        placeholder={t('query.placeholder')}
         rows={3}
         disabled={loading}
       />
@@ -50,15 +62,20 @@ export function QueryInput({
             onChange={(e) => onIncludePersonalDocumentsChange?.(e.target.checked)}
             disabled={loading}
           />
-          Include my uploaded documents in this search
+          {t('query.includePersonalDocuments')}
         </label>
       )}
       <div className={styles.footer}>
-        <span className={styles.hint}>
-          Lexora will ask for your state if it isn’t clear from what you write.
-        </span>
+        <span className={styles.hint}>{t('query.hint')}</span>
         <button className={styles.primary} type="submit" disabled={!canSubmit}>
-          {loading ? 'Working…' : 'Ask Lexora'}
+          {loading ? (
+            <>
+              <span className={styles.buttonSpinner} aria-hidden="true" />
+              {t('query.analyzing')}
+            </>
+          ) : (
+            t('query.submit')
+          )}
         </button>
       </div>
     </form>

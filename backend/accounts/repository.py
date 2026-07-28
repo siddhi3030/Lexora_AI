@@ -26,6 +26,7 @@ import uuid
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from accounts.consent import CURRENT_DOCUMENT_CONSENT_VERSION
 from accounts.db_models import User, UserDocument, UserDocumentChunk, UserSession
 from accounts.rls import set_current_user
 from accounts.security import (
@@ -74,9 +75,13 @@ def authenticate(session: Session, *, email: str, password: str) -> User | None:
 
 
 def record_document_llm_consent(session: Session, *, user_id: str) -> None:
+    """Always overwrites both fields, not just when unset — a user re-confirming after a
+    CURRENT_DOCUMENT_CONSENT_VERSION bump (accounts/consent.py) must have their stored
+    version actually advance, or they'd be asked to re-confirm on every single call forever."""
     user = get_user(session, user_id)
-    if user is not None and user.document_llm_consent_at is None:
+    if user is not None:
         user.document_llm_consent_at = dt.datetime.now(dt.UTC)
+        user.document_llm_consent_version = CURRENT_DOCUMENT_CONSENT_VERSION
 
 
 # ---- sessions ---------------------------------------------------------------

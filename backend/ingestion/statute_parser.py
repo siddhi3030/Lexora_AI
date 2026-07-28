@@ -40,7 +40,12 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-_TOC_HEADER = re.compile(r"ARRANGEMENT OF SECTIONS", re.IGNORECASE)
+# ARRANG(E)MENT OF SECTIONS — the "E" is made optional because the Sale of
+# Goods Act, 1930's own India Code PDF has a genuine typo in its own
+# printed heading ("ARRANGMENT OF SECTIONS", missing the "E"), found
+# ingesting that Act for real, not anticipated up front. Tolerating it here
+# is safer than requiring every source PDF to be typo-free.
+_TOC_HEADER = re.compile(r"ARRANG(?:E)?MENT OF SECTIONS", re.IGNORECASE)
 _WS_RUN = re.compile(r"[ \t]+")
 _OMITTED_MARKER = re.compile(r"^\[(repealed|omitted)\.?\]", re.IGNORECASE)
 _ENTRY_LINE = re.compile(r"^(\d+[A-Z]?)\.\s+(.+)$")
@@ -72,11 +77,15 @@ class TocEntry:
     omitted: bool
     chapter: str | None
     part: str | None
+    unit_label: str = "Section"
+    """"Section" for a standard Act; "Rule" for delegated legislation or a Code's Order (see
+    ingestion/rules_parser.py) — these are genuinely different citation units in Indian legal
+    drafting, not interchangeable wording."""
 
     @property
     def section_path(self) -> str:
         pieces = [p for p in (self.chapter, self.part) if p]
-        pieces.append(f"Section {self.number}")
+        pieces.append(f"{self.unit_label} {self.number}")
         return " > ".join(pieces)
 
 
@@ -106,7 +115,7 @@ class ParseResult:
         return not self.missing and len(self.sections) == self.expected_total
 
 
-def _normalize(text: str) -> str:
+def normalize_whitespace(text: str) -> str:
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     return _WS_RUN.sub(" ", text)
 
@@ -235,41 +244,68 @@ def extract_toc(full_text: str) -> tuple[list[TocEntry], int, str]:
     if not title_line:
         raise ValueError("Could not determine Act title from the first page")
 
-    second_occurrence = full_text.find(title_line, header_match.end())
+    # Case- and whitespace-insensitive: the exact title string on the cover
+    # page doesn't reliably match the real enactment header's formatting.
+    # Two real, independent mismatches found ingesting sources for this
+    # phase, both silently treating the ENTIRE rest of the document as "TOC
+    # text" and leaving zero characters for the real body (144/144 and
+    # 109/109 sections respectively came back missing):
+    #   - Code on Wages, 2019's "[As on <date>]" consolidated PDF variant
+    #     has a title-case cover title ("The Code on Wages, 2019") but an
+    #     ALL-CAPS real header ("THE CODE ON WAGES, 2019").
+    #   - The Delhi Shops and Establishments Act, 1954's cover title is one
+    #     line, but the real header wraps across two PDF lines ("THE DELHI
+    #     SHOPS AND ESTABLISHMENTS \nACT, 1954"), so even a case-insensitive
+    #     exact-string search can't span the embedded newline.
+    # Splitting the title into whitespace-separated tokens and joining them
+    # with `\s+` handles both: safe here specifically because the title
+    # itself is long/specific enough not to collide with anything else in
+    # the document even with case and whitespace loosened.
+    title_pattern = r"\s+".join(re.escape(token) for token in title_line.split())
+    second_match = re.search(title_pattern, full_text[header_match.end() :], re.IGNORECASE)
+    second_occurrence = header_match.end() + second_match.start() if second_match else -1
     toc_text = (
         full_text[header_match.end() : second_occurrence]
         if second_occurrence > 0
         else full_text[header_match.end() :]
     )
 
-    entries = _parse_toc_lines(_normalize(toc_text))
+    entries = _parse_toc_lines(normalize_whitespace(toc_text))
     body_start = second_occurrence if second_occurrence > 0 else len(full_text)
     return entries, body_start, title_line
 
 
-def parse_statute(full_text: str) -> ParseResult:
-    toc, body_start, title_line = extract_toc(full_text)
-    if not toc:
-        raise ValueError("TOC header found but no section entries parsed from it")
-
-    body = _normalize(full_text[body_start:])
-    expected = [e for e in toc if not e.omitted]
-
-    # Sequential anchor scan: find each expected number's line, in order,
-    # searching only forward from the previous match.
+def anchor_sections(body: str, expected: list[TocEntry]) -> tuple[list[Section], list[str]]:
+    """
+    Sequential anchor scan: find each expected entry's number, in order, searching only
+    forward from the previous match, and slice each section's body from its own anchor up to
+    the next one's. Shared by parse_statute (a full Act, anchored against its own
+    "ARRANGEMENT OF SECTIONS") and ingestion/rules_parser.py's parse_rules (a short, flat
+    Rules/Order document with no TOC of its own — the caller supplies `expected` directly).
+    """
     sections: list[Section] = []
     missing: list[str] = []
     cursor = 0
     anchor_positions: list[tuple[TocEntry, int]] = []
 
     for entry in expected:
-        # \.\s* (not \s+): real text sometimes has zero space after the
-        # period, e.g. '1[16."Undue influence" defined.—...' — the footnote
-        # bracket "1[" touches "16" and "16." touches the opening quote with
-        # no space either side. The prefix's trailing "[" is also optional:
-        # some footnote markers glue a bare digit directly onto the section
-        # number with no bracket at all, e.g. '1151. Care to be taken by
-        # bailee' for what is really section 151.
+        # \.\s* (not \s+) after the period: real text sometimes has zero
+        # space after the period, e.g. '1[16."Undue influence" defined.—...'
+        # — the footnote bracket "1[" touches "16" and "16." touches the
+        # opening quote with no space either side. The prefix's trailing "["
+        # is also optional: some footnote markers glue a bare digit directly
+        # onto the section number with no bracket at all, e.g. '1151. Care
+        # to be taken by bailee' for what is really section 151.
+        #
+        # \s* is also allowed BEFORE the period (between the number and its
+        # own "."), e.g. the Code on Wages, 2019's real extracted text has
+        # '39 .Time limit for payment of bonus' — a stray PDF-extraction
+        # space between the number and its terminating period (the same
+        # general artifact class as backlog L14's word-internal spaces, but
+        # narrow and safe to tolerate here specifically: this pattern is
+        # already anchored to the exact next expected number in sequence
+        # and guarded by the footnote-opening negative lookahead below, so
+        # allowing whitespace in one fixed spot doesn't loosen either guard).
         #
         # The negative lookahead excludes footnote-shaped continuations
         # (see FOOTNOTE_OPENING above) from ever matching as a boundary —
@@ -283,7 +319,7 @@ def parse_statute(full_text: str) -> ParseResult:
         pat = re.compile(
             r"(?m)^\s*(?:\d{0,3}\*?\[?)?\s*("
             + re.escape(entry.number)
-            + r"\.\s*(?!"
+            + r"\s*\.\s*(?!"
             + FOOTNOTE_OPENING
             + r")\S)"
         )
@@ -304,5 +340,17 @@ def parse_statute(full_text: str) -> ParseResult:
                 section_path=entry.section_path,
             )
         )
+
+    return sections, missing
+
+
+def parse_statute(full_text: str) -> ParseResult:
+    toc, body_start, title_line = extract_toc(full_text)
+    if not toc:
+        raise ValueError("TOC header found but no section entries parsed from it")
+
+    body = normalize_whitespace(full_text[body_start:])
+    expected = [e for e in toc if not e.omitted]
+    sections, missing = anchor_sections(body, expected)
 
     return ParseResult(act_title=title_line, toc=toc, sections=sections, missing=missing)

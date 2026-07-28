@@ -1,3 +1,4 @@
+import type { LanguageCode } from '../i18n/languagePreference';
 import type { GenerationOutcome } from '../types/answer';
 import { API_BASE_URL, parseJsonOrThrow } from './http';
 
@@ -16,6 +17,13 @@ import { API_BASE_URL, parseJsonOrThrow } from './http';
  * `credentials: 'include'` (Feature #5): sends the httpOnly session
  * cookie cross-origin (5173 -> 8000) so a logged-in query can resolve
  * `user_id` server-side; harmless/ignored for a logged-out caller.
+ *
+ * `preferredLanguage` (Phase A, Hindi support): the backend detects the
+ * query's own language independently and never trusts this alone (a user
+ * can type in either language regardless of the UI toggle) — this only
+ * controls which language the ANSWER is translated into for display, per
+ * 04_ANSWER_SCHEMA_AND_PROMPTS.md/06_COMPLIANCE_SAFETY_CHECKLIST.md's
+ * read requirement for this feature.
  */
 
 export { ApiError } from './http';
@@ -24,11 +32,17 @@ interface SubmitQueryOptions {
   consentConfirmed: boolean;
   stateOverride?: string;
   includePersonalDocuments?: boolean;
+  preferredLanguage?: LanguageCode;
 }
 
 export async function submitQuery(
   query: string,
-  { consentConfirmed, stateOverride, includePersonalDocuments }: SubmitQueryOptions,
+  {
+    consentConfirmed,
+    stateOverride,
+    includePersonalDocuments,
+    preferredLanguage,
+  }: SubmitQueryOptions,
 ): Promise<GenerationOutcome> {
   const response = await fetch(`${API_BASE_URL}/api/query`, {
     method: 'POST',
@@ -39,6 +53,7 @@ export async function submitQuery(
       consent_confirmed: consentConfirmed,
       state_override: stateOverride ?? null,
       include_personal_documents: includePersonalDocuments ?? false,
+      preferred_language: preferredLanguage ?? 'en',
     }),
   });
 

@@ -1,10 +1,11 @@
+import { useTranslation } from 'react-i18next';
 import type { JurisdictionConfidence } from '../../types/answer';
 import styles from './ConfidenceMeter.module.css';
 
-const LEVEL_TEXT: Record<JurisdictionConfidence, string> = {
-  high: 'High',
-  medium: 'Medium',
-  low: 'Low',
+const LEVEL_TEXT_KEY: Record<JurisdictionConfidence, string> = {
+  high: 'answer.confidenceHigh',
+  medium: 'answer.confidenceMedium',
+  low: 'answer.confidenceLow',
 };
 
 /**
@@ -20,10 +21,11 @@ const LEVEL_FILL: Record<JurisdictionConfidence, string> = {
 };
 
 export function ConfidencePill({ confidence }: { confidence: JurisdictionConfidence }) {
+  const { t } = useTranslation();
   return (
     <span className={styles.pill}>
       <span className={styles.dot} aria-hidden="true" />
-      {LEVEL_TEXT[confidence]} confidence
+      {t('answer.confidence', { level: t(LEVEL_TEXT_KEY[confidence]) })}
     </span>
   );
 }
@@ -35,9 +37,11 @@ export function ConfidenceMeter({
   confidence: JurisdictionConfidence;
   sourceCount: number;
 }) {
-  const label = `Confidence: ${LEVEL_TEXT[confidence]} — grounded in ${sourceCount} official ${
-    sourceCount === 1 ? 'source' : 'sources'
-  }`;
+  const { t } = useTranslation();
+  const label = t('answer.confidenceAria', {
+    level: t(LEVEL_TEXT_KEY[confidence]),
+    count: sourceCount,
+  });
   return (
     <div className={styles.meter} role="img" aria-label={label}>
       <div className={styles.track}>

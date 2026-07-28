@@ -11,30 +11,35 @@
 
 :root {
   /* ---- Mockup :root, verbatim ---- */
-  --paper: #f6f6f3;
+  --paper: #f8fafc;
   --paper-raised: #ffffff;
-  --ink: #1b2340;
-  --ink-soft: #4a5170;
-  --hairline: #dad7cc;
-  --seal: #2f6f5e;
-  --seal-bg: #e7f0ec;
-  --gold: #c08a28;
-  --gold-bg: #fbf1dd;
-  --risk: #9c3b3b;
-  --risk-bg: #f6e8e6;
-  --radius: 14px;
+  --ink: #0f172a;
+  --ink-soft: #475569;
+  --hairline: #e2e8f0;
+  --seal: #059669;
+  --seal-bg: #ecfdf5;
+  --gold: #d97706;
+  --gold-bg: #fffbeb;
+  --risk: #dc2626;
+  --risk-bg: #fef2f2;
+  --radius: 18px;
 
   /* ---- Derived from mockup usage (not in its :root) ---- */
-  --ink-hover: #2a3358; /* primary button hover (mockup hardcodes it) */
-  --radius-input: 10px; /* mockup textarea radius */
-  --radius-pill: 999px; /* badges, pills, buttons */
-  --radius-chip: 4px; /* citation-code chip */
+  --ink-hover: #1d4ed8;
+  --radius-input: 12px;
+  --radius-pill: 999px;
+  --radius-chip: 6px;
+  --primary: #1e3a8a;
+  --primary-hover: #1d4ed8;
+  --surface-secondary: #f1f5f9;
+  --border-strong: #cbd5e1;
+  --shadow-soft: 0 8px 30px rgb(15 23 42 / 6%);
 
   /* ---- Font stacks (families per mockup's Google Fonts import) ---- */
-  --font-display: 'Zilla Slab', 'Iowan Old Style', Georgia, serif;
+  --font-display: 'Inter', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
   --font-body: 'Inter', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 
   /* ---- Layout ---- */
-  --width-page: 680px; /* mockup .page max-width */
+  --width-page: 1200px;
 }

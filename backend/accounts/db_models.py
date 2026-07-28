@@ -40,9 +40,22 @@ class User(Base):
     """
     DPDP itemized consent (accounts/consent.py), distinct from
     generation/consent.py's per-query consent: set the first time this user
-    confirms "documents I upload may be sent to Gemini/Groq when relevant"
-    at upload time, and reused for every later query rather than re-asked
-    each time. NULL means never given — the account default is opt-out.
+    confirms the document-upload consent notice, and reused for every later
+    query/summarize/compare call rather than re-asked each time. NULL means
+    never given — the account default is opt-out.
+    """
+    document_llm_consent_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    """
+    Which version of the consent copy (accounts/consent.py's
+    CURRENT_DOCUMENT_CONSENT_VERSION) the user actually saw when they
+    confirmed. Added when the copy was broadened to explicitly name a
+    second data flow (Feature #3 summarization sends the whole document,
+    not just relevant excerpts) — a stored consent whose version is behind
+    the current one no longer satisfies require_document_consent, even
+    though document_llm_consent_at is non-NULL, so a user never gets
+    silently treated as having agreed to a disclosure they never saw.
+    NULL for any row written before this column existed, which is
+    correctly always "behind" whatever CURRENT_DOCUMENT_CONSENT_VERSION is.
     """
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 

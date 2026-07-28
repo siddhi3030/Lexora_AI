@@ -57,8 +57,21 @@ class SearchResponse:
     abstain_reason: str | None = None
 
 
-def hybrid_search(session: Session, query: str, *, top_k: int = 5) -> SearchResponse:
-    citation_hits = citation_lookup(session, query, k=top_k)
+def hybrid_search(
+    session: Session, query: str, *, top_k: int = 5, state: str | None = None
+) -> SearchResponse:
+    """
+    state: restricts retrieval to national sources plus state-specific sources whose
+    jurisdiction matches this state — see retrieval/dense.py::dense_search's docstring for the
+    exact semantics. Added when a state-specific source (e.g. a Delhi Shops & Establishments
+    Act) was first ingested: without this, a state-scoped document could surface for any
+    state's query, since retrieval was otherwise fully jurisdiction-blind. `state=None` (the
+    default) applies no filter, for backward compatibility with any caller that hasn't been
+    updated to pass one — in production code, generate() and scan_document() always pass a
+    real, already-confirmed state by the time they call this (their own needs_state gate runs
+    first), so this is never silently skipped on a real request.
+    """
+    citation_hits = citation_lookup(session, query, k=top_k, state=state)
     citation_chunk_ids = {h.chunk_id for h in citation_hits}
 
     results: list[RankedResult] = [
@@ -72,12 +85,12 @@ def hybrid_search(session: Session, query: str, *, top_k: int = 5) -> SearchResp
     if remaining_slots > 0:
         dense_hits = [
             h
-            for h in dense_search(session, query, k=FUSION_CANDIDATE_K)
+            for h in dense_search(session, query, k=FUSION_CANDIDATE_K, state=state)
             if h.chunk_id not in citation_chunk_ids
         ]
         text_hits = [
             h
-            for h in full_text_search(session, query, k=FUSION_CANDIDATE_K)
+            for h in full_text_search(session, query, k=FUSION_CANDIDATE_K, state=state)
             if h.chunk_id not in citation_chunk_ids
         ]
 

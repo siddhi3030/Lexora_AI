@@ -33,7 +33,13 @@ services:
       # ingestion/db.py for why RLS requires this split.
       DATABASE_URL: postgresql+asyncpg://lexora_app:${LEXORA_APP_PASSWORD:?Set LEXORA_APP_PASSWORD in backend/.env}@db:5432/lexora
       ADMIN_DATABASE_URL: postgresql+asyncpg://lexora:lexora@db:5432/lexora
-      CORS_ALLOWED_ORIGINS: http://localhost:5173
+      # Vite may be opened through either loopback hostname during local
+      # development; both are the same local frontend, but browsers treat
+      # them as different origins for CORS.
+      # Vite's normal port plus its first automatic fallback when another
+      # dev server already occupies 5173. Keep this explicit rather than
+      # allowing arbitrary origins, since credentialed requests are enabled.
+      CORS_ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       DOCUMENT_ENCRYPTION_KEY: ${DOCUMENT_ENCRYPTION_KEY:-}

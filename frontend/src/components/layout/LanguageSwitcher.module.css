@@ -1,0 +1,30 @@
+.switcher {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pill);
+  padding: 2px;
+  gap: 2px;
+}
+
+.option {
+  background: none;
+  border: none;
+  border-radius: var(--radius-pill);
+  padding: 5px 11px;
+  font-family: var(--font-body);
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.option[aria-pressed='true'] {
+  background: var(--ink);
+  color: #fff;
+}
+
+.option:hover:not([aria-pressed='true']) {
+  background: var(--surface-secondary);
+  color: var(--ink);
+}

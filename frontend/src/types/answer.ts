@@ -52,6 +52,32 @@ export interface BaseAnswer {
   issue_tags: string[];
 }
 
+/**
+ * Document Scan & Risk Flagging: structured facts pulled from a user's uploaded document
+ * (eviction notice, rental agreement, employment letter, consumer notice). Ungrounded by
+ * design — these describe the user's own document, not a legal claim about statute, so they
+ * carry no citation requirement.
+ */
+export interface DocumentFacts {
+  document_type: string;
+  parties: string[];
+  key_dates: string[];
+  amounts: string[];
+  deadlines: string[];
+}
+
+/**
+ * Document Scan & Risk Flagging: one clause/term of concern, grounded in a real retrieved
+ * statute source exactly like any other answer's citations — the backend never ships one of
+ * these unless the citation-verification gate confirmed the quote is real.
+ */
+export interface RiskFlag {
+  clause_text: string;
+  concern: string;
+  severity: 'low' | 'medium' | 'high';
+  citation: Source;
+}
+
 export interface StandardAnswer extends BaseAnswer {
   escalation_required: false;
   answer_type: 'legal_information';
@@ -60,6 +86,10 @@ export interface StandardAnswer extends BaseAnswer {
   limitations: string[];
   next_steps: string[];
   risk_level: 'low' | 'medium';
+  /** Only set by POST /api/scan-document — null for every ordinary /api/query answer. */
+  document_facts: DocumentFacts | null;
+  /** Only ever populated by POST /api/scan-document — always [] for /api/query. */
+  risk_flags: RiskFlag[];
 }
 
 export type EscalationReason =

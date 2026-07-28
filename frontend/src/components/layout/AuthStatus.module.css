@@ -18,6 +18,7 @@
 .loggedIn {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
   font-family: var(--font-body);
   font-size: 12.5px;
@@ -29,6 +30,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .loggedIn {
+    justify-content: flex-start;
+  }
 }
 
 .link {

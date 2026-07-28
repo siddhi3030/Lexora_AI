@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { API_BASE_URL } from '../../api/http';
 import type { Source } from '../../types/answer';
 import { SealIcon } from '../SealIcon';
@@ -22,13 +23,24 @@ import styles from './SourceCard.module.css';
  * even a hollow/dashed one — and "Your document — not verified law"
  * copy. A personal upload must never visually read as any tier of
  * verified or semi-verified official source.
+ *
+ * Phase A (Hindi support) non-negotiable: `source.title` and
+ * `source.quoted_passage` are NEVER translated, in any language mode —
+ * translating a quoted passage would break the citation-verification
+ * guarantee (the displayed text would no longer literally match what was
+ * retrieved and verified). When the UI language isn't English, an
+ * "Original text — English" label makes that explicit rather than
+ * leaving a silent, potentially-confusing mix of Hindi UI chrome around
+ * untranslated English source text.
  */
 export function SourceCard({ source }: { source: Source }) {
+  const { t, i18n } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const detailId = `source-detail-${source.source_id}`;
   const secondary = source.kind === 'secondary_commentary';
   const userDocument = source.kind === 'user_document';
   const sourceUrl = userDocument ? `${API_BASE_URL}${source.url}` : source.url;
+  const showOriginalTextLabel = i18n.resolvedLanguage !== 'en';
 
   return (
     <article className={styles.card} data-expanded={expanded}>
@@ -40,7 +52,7 @@ export function SourceCard({ source }: { source: Source }) {
           viewBox="0 0 22 22"
           fill="none"
           role="img"
-          aria-label="Your own uploaded document — not verified law"
+          aria-label={t('source.userDocumentIconLabel')}
         >
           <path
             d="M6 3h7l4 4v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"
@@ -64,7 +76,7 @@ export function SourceCard({ source }: { source: Source }) {
           viewBox="0 0 22 22"
           fill="none"
           role="img"
-          aria-label="Secondary source — not verified official text"
+          aria-label={t('source.secondarySealLabel')}
         >
           <circle cx="11" cy="11" r="9.5" stroke="currentColor" strokeWidth="1.4" />
           <circle
@@ -77,12 +89,12 @@ export function SourceCard({ source }: { source: Source }) {
           />
         </svg>
       ) : (
-        <SealIcon size={22} className={styles.seal} label="Verified official source" />
+        <SealIcon size={22} className={styles.seal} label={t('source.verifiedSealLabel')} />
       )}
       <div className={styles.body}>
-        {secondary && <span className={styles.secondaryTag}>Secondary — not official text</span>}
+        {secondary && <span className={styles.secondaryTag}>{t('source.secondaryTag')}</span>}
         {userDocument && (
-          <span className={styles.userDocumentTag}>Your document — not verified law</span>
+          <span className={styles.userDocumentTag}>{t('source.userDocumentTag')}</span>
         )}
         <button
           type="button"
@@ -110,14 +122,17 @@ export function SourceCard({ source }: { source: Source }) {
           </svg>
         </button>
         <p className={styles.publisher}>{source.publisher}</p>
-        <div className={styles.quote} data-clamped={!expanded}>
+        {showOriginalTextLabel && (
+          <span className={styles.originalTextLabel}>{t('answer.originalTextLabel')}</span>
+        )}
+        <div className={styles.quote} data-clamped={!expanded} lang="en">
           <span className={styles.citationCode}>{source.source_id}</span>
           &ldquo;{source.quoted_passage}&rdquo;
         </div>
         {expanded && (
           <div className={styles.detail} id={detailId}>
             <a className={styles.viewSource} href={sourceUrl}>
-              View source ↗
+              {t('source.viewSource')}
             </a>
             <span className={styles.kind}>{source.kind.replace(/_/g, ' ')}</span>
           </div>

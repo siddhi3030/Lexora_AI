@@ -61,6 +61,32 @@ class Source(BaseModel):
     quoted_passage: str
 
 
+class DocumentFacts(BaseModel):
+    """Document Scan & Risk Flagging: structured facts pulled from a user's uploaded
+    document (eviction notice, rental agreement, employment letter, consumer notice —
+    PDF or OCR'd photo). Ungrounded by design — these describe the user's own document,
+    not a legal claim about statute, so they carry no citation requirement (see
+    scan/risk_flagging.py's module docstring)."""
+
+    document_type: str
+    parties: list[str]
+    key_dates: list[str]
+    amounts: list[str]
+    deadlines: list[str]
+
+
+class RiskFlag(BaseModel):
+    """Document Scan & Risk Flagging: one clause/term of concern, grounded in a real
+    retrieved statute source exactly like any other answer's citations — never shipped
+    unless generation.citation_gate.verify_quotes confirmed the quote is real (see
+    scan/risk_flagging.py)."""
+
+    clause_text: str
+    concern: str
+    severity: Literal["low", "medium", "high"]
+    citation: Source
+
+
 class StandardAnswer(BaseModel):
     escalation_required: Literal[False]
     answer_id: str
@@ -72,6 +98,10 @@ class StandardAnswer(BaseModel):
     limitations: list[str]
     next_steps: list[str]
     risk_level: Literal["low", "medium"]
+    document_facts: DocumentFacts | None = None
+    """Only set by POST /api/scan-document — None for every ordinary /api/query answer."""
+    risk_flags: list[RiskFlag] = Field(default_factory=list)
+    """Only ever populated by POST /api/scan-document — always empty for /api/query."""
 
 
 class EscalationResource(BaseModel):

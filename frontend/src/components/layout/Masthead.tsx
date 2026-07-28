@@ -1,4 +1,7 @@
+import { useTranslation } from 'react-i18next';
+import { Link, useLocation } from 'react-router';
 import { AuthStatus } from './AuthStatus';
+import { LanguageSwitcher } from './LanguageSwitcher';
 import styles from './Masthead.module.css';
 
 /**
@@ -7,12 +10,21 @@ import styles from './Masthead.module.css';
  * build note. The mockup masthead has no bottom rule and no surface band.
  * `AuthStatus` (Feature #5) sits above the build note in that same
  * right-aligned slot — the one place in the layout a persistent,
- * always-visible account control belongs.
+ * always-visible account control belongs. `LanguageSwitcher` (Phase A,
+ * Hindi support) sits alongside it — no login required for either.
  */
-export function Masthead() {
+type MastheadProps = {
+  onOpenDocuments: () => void;
+};
+
+export function Masthead({ onOpenDocuments }: MastheadProps) {
+  const { t } = useTranslation();
+  const { pathname } = useLocation();
+  const onScanPage = pathname.startsWith('/scan');
+
   return (
     <header className={styles.masthead}>
-      <div className={styles.wordmark}>
+      <Link to="/" className={styles.wordmark}>
         {/* two-tone per mockup: ink rings, seal-green check. Inline style for
             the strokes — var() is unreliable in SVG presentation attributes. */}
         <svg width="30" height="30" viewBox="0 0 30 30" fill="none" aria-hidden="true">
@@ -35,16 +47,15 @@ export function Masthead() {
         </svg>
         <div>
           <h1 className={styles.wordmarkText}>Lexora</h1>
-          <p className={styles.tagline}>Grounded in Indian law — not guesses</p>
+          <p className={styles.tagline}>{t('masthead.tagline')}</p>
         </div>
-      </div>
+      </Link>
       <div className={styles.right}>
-        <AuthStatus />
-        <p className={styles.buildNote}>
-          Local prototype
-          <br />
-          Real backend, real sources
-        </p>
+        <LanguageSwitcher />
+        <Link className={styles.navLink} to={onScanPage ? '/' : '/scan'}>
+          {onScanPage ? t('masthead.navAsk') : t('masthead.navScan')}
+        </Link>
+        <AuthStatus onOpenDocuments={onOpenDocuments} />
       </div>
     </header>
   );

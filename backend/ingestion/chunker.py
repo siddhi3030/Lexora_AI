@@ -54,9 +54,26 @@ _FOOTNOTE_LINE = re.compile(
     re.IGNORECASE,
 )
 
+# Some India Code state-Act PDFs are annotated editions, not bare Act text —
+# found ingesting the Delhi Shops and Establishments Act, 1954 for real: 27
+# separate case-law commentary blocks, each introduced by a standalone
+# "COMMENTS" heading line, are interleaved section-by-section into the
+# extracted text (e.g. section 8's real ~700-character rule text was
+# followed by ~4,500 characters of case citations and judicial commentary
+# under exactly this heading). Left in, that commentary would be presented
+# with the same citation kind/title as the Act's own primary text — a real
+# citation-accuracy problem, not a formatting nit, given this project's
+# non-negotiable that citations must trace to real PRIMARY source text.
+# Every section's body is truncated at the first standalone "COMMENTS" line;
+# harmless for every other source, which never contains one.
+_COMMENTS_HEADING = re.compile(r"(?m)^\s*COMMENTS\s*$")
 
-def _strip_footnotes(text: str) -> str:
+
+def _strip_editorial_noise(text: str) -> str:
     stripped = _FOOTNOTE_LINE.sub("", text)
+    comments_match = _COMMENTS_HEADING.search(stripped)
+    if comments_match:
+        stripped = stripped[: comments_match.start()]
     return re.sub(r"\n{2,}", "\n", stripped).strip()
 
 
@@ -106,7 +123,7 @@ def _labels_for(text: str) -> tuple[bool, bool, bool]:
 
 
 def chunk_section(section: Section) -> list[Chunk]:
-    body = _strip_footnotes(section.body)
+    body = _strip_editorial_noise(section.body)
     spans = _find_subsection_spans(body)
 
     if not spans:

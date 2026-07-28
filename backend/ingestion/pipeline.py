@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -79,9 +80,46 @@ def _doc_id_for(source: ActSource, content_hash: str, *, version: int) -> str:
     return f"doc_{source.slug}_v{version}"
 
 
-def ingest_act(session: Session, source: ActSource, *, use_cache: bool = True) -> IngestOutcome:
-    text = fetch_pdf_text(source, use_cache=use_cache)
-    parse = parse_statute(text)
+def ingest_act(
+    session: Session,
+    source: ActSource,
+    *,
+    use_cache: bool = True,
+    parse_fn: Callable[[str], ParseResult] = parse_statute,
+    fetch_fn: Callable[[bool], str] | None = None,
+    supersedes_doc_id: str | None = None,
+    citation_unit_abbrev: str = "s.",
+) -> IngestOutcome:
+    """
+    parse_fn / fetch_fn: pluggable overrides for a source that isn't a standard whole-Act
+    India Code PDF — added for the 2026-07-28 corpus expansion's two "flat rules" sources
+    (Consumer Protection (E-Commerce) Rules, 2020; CPC Order XXXVII), which need
+    ingestion.rules_parser.parse_rules instead of parse_statute, and a fetch step that does
+    more than a plain cached download (OCR for a scanned source, or slicing one Order out of
+    a much larger Code). fetch_fn takes `use_cache` exactly like fetch_pdf_text does, so a
+    `--no-cache` CLI run forces a genuine re-fetch (re-OCR / re-download) for these sources
+    too, not just the standard path — the standard whole-Act path (every other source) is
+    completely unaffected, since both parameters default to the original behavior.
+
+    supersedes_doc_id: a manual cross-Act supersession reference, for the Code on Wages,
+    2019 vs. the Payment of Wages Act, 1936 (added the same phase). The existing
+    auto-computed `supersedes` below only ever links a document to an EARLIER VERSION OF
+    ITSELF (same act_short_title, content changed on re-ingestion) — it has no way to express
+    "this is a genuinely different Act that supersedes a different one," so this parameter
+    fills that gap explicitly. Only used on first ingestion of a brand-new document (a plain
+    re-run reuses the already-ingested row, whose supersedes was set correctly the first
+    time), and only as a fallback when the same-Act auto-detection doesn't already apply.
+
+    citation_unit_abbrev: "s." for a standard Act's Sections (the default, and every source
+    before this phase). Delegated legislation and a Code's Order are cited as "r." (Rule) in
+    real Indian legal drafting, not "s." — ingestion/special_sources.py's two Rules-based
+    sources pass "r." here so citations read correctly (e.g. "Consumer Protection
+    (E-Commerce) Rules, 2020, r. 4", not "..., s. 4").
+    """
+    text = (
+        fetch_fn(use_cache) if fetch_fn is not None else fetch_pdf_text(source, use_cache=use_cache)
+    )
+    parse = parse_fn(text)
     content_hash = _sha256(text)
 
     existing_current = session.scalar(
@@ -124,7 +162,9 @@ def ingest_act(session: Session, source: ActSource, *, use_cache: bool = True) -
             parsed_section_count=len(parse.sections),
             is_parse_complete=parse.is_complete,
             content_hash=content_hash,
-            supersedes=existing_current.doc_id if existing_current is not None else None,
+            supersedes=(
+                existing_current.doc_id if existing_current is not None else supersedes_doc_id
+            ),
             is_current=True,
             ingested_at=dt.datetime.now(dt.UTC),
         )
@@ -142,7 +182,7 @@ def ingest_act(session: Session, source: ActSource, *, use_cache: bool = True) -
             chunk_id = f"{doc.doc_id}::{suffix}"
             seen_chunk_ids.add(chunk_id)
 
-            citation = f"{source.act_short_title}, s. {chunk.section_number}"
+            citation = f"{source.act_short_title}, {citation_unit_abbrev} {chunk.section_number}"
             if chunk.subsection_number:
                 citation += f"({chunk.subsection_number})"
 
@@ -154,7 +194,8 @@ def ingest_act(session: Session, source: ActSource, *, use_cache: bool = True) -
                     skipped += 1
                     continue
                 # Same slot, changed content (amendment within an otherwise
-                # unchanged document run) — update in place.
+                # unchanged document run, or a parser/chunker fix reshaping
+                # this chunk's text) — update in place.
                 existing_chunk.chunk_text = chunk.text
                 existing_chunk.content_hash = chunk_hash
                 existing_chunk.section_heading = section.heading
@@ -162,6 +203,16 @@ def ingest_act(session: Session, source: ActSource, *, use_cache: bool = True) -
                 existing_chunk.contains_rule_text = chunk.contains_rule_text
                 existing_chunk.contains_deadline = chunk.contains_deadline
                 existing_chunk.contains_exceptions = chunk.contains_exceptions
+                # The embedding was computed from the OLD chunk_text — leaving
+                # it in place would silently serve a stale vector for the new
+                # text with no signal anything's wrong (retrieval/embed.py
+                # only backfills NULL embeddings, so a changed-but-non-NULL
+                # row is invisible to it). Found for real re-ingesting the
+                # Delhi Shops and Establishments Act, 1954 after stripping
+                # embedded case-law commentary out of its chunk text
+                # (ingestion/chunker.py's _strip_editorial_noise) — 27 chunks
+                # changed content but only 2 got re-embedded until this fix.
+                existing_chunk.embedding = None
                 inserted += 1
                 continue
 

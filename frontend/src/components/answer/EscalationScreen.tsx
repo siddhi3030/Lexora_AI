@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { EscalationAnswer, EscalationResource } from '../../types/answer';
 import { JurisdictionBadge } from './JurisdictionBadge';
 import styles from './EscalationScreen.module.css';
@@ -10,29 +11,37 @@ import styles from './EscalationScreen.module.css';
  *
  * Free/official channels render before commercial referral, per the schema
  * doc's next_steps ordering principle.
+ *
+ * `answer.escalation.message`/`resources[].name/contact/note` are
+ * backend-authored English text (generation/escalation.py, a deterministic
+ * template, not LLM output) — out of Phase A's translation scope, which
+ * only covers StandardAnswer's summary/limitations/next_steps. Only the
+ * static UI chrome around them (headline, section label, footer, resource
+ * type labels) is localized here.
  */
 
-const TYPE_LABEL: Record<EscalationResource['type'], string> = {
-  legal_aid: 'Free legal aid',
-  licensed_counsel_referral: 'Licensed advocate',
-  emergency: 'Emergency',
+const TYPE_LABEL_KEY: Record<EscalationResource['type'], string> = {
+  legal_aid: 'escalation.typeLegalAid',
+  licensed_counsel_referral: 'escalation.typeLicensedCounsel',
+  emergency: 'escalation.typeEmergency',
 };
 
 export function EscalationScreen({ answer }: { answer: EscalationAnswer }) {
+  const { t } = useTranslation();
   return (
-    <section className={styles.screen} aria-label="Referral to legal help">
+    <section className={styles.screen} aria-label={t('escalation.referralSectionLabel')}>
       <div className={styles.strip}>
         <JurisdictionBadge jurisdiction={answer.jurisdiction} />
       </div>
 
-      <h2 className={styles.headline}>This one needs a licensed advocate.</h2>
+      <h2 className={styles.headline}>{t('escalation.headline')}</h2>
       <p className={styles.message}>{answer.escalation.message}</p>
 
-      <span className={styles.sectionLabel}>Where to get help</span>
+      <span className={styles.sectionLabel}>{t('escalation.whereToGetHelp')}</span>
       {answer.escalation.resources.map((resource) => (
         <article key={resource.name} className={styles.resource}>
           <span className={styles.typeTag} data-type={resource.type}>
-            {TYPE_LABEL[resource.type]}
+            {t(TYPE_LABEL_KEY[resource.type])}
           </span>
           <p className={styles.name}>{resource.name}</p>
           {resource.contact && <p className={styles.contact}>{resource.contact}</p>}
@@ -40,11 +49,7 @@ export function EscalationScreen({ answer }: { answer: EscalationAnswer }) {
         </article>
       ))}
 
-      <p className={styles.footer}>
-        General legal information, not legal advice — and on questions like this one, Lexora stops
-        before the advice line on purpose. The people above are licensed to go further, and starting
-        with the free channels costs you nothing.
-      </p>
+      <p className={styles.footer}>{t('escalation.footer')}</p>
     </section>
   );
 }

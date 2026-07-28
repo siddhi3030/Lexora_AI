@@ -35,6 +35,12 @@ from generation.scope import classify_scope
 from generation.state import detect_state
 from retrieval.personal import PersonalRankedResult, personal_document_search
 from retrieval.pipeline import SearchResponse, hybrid_search
+from services.translation import (
+    LanguageCode,
+    detect_language,
+    translate_for_display,
+    translate_to_english,
+)
 
 logger = logging.getLogger("lexora.generation.pipeline")
 
@@ -159,6 +165,28 @@ _PERSONAL_DOCUMENT_LIMITATION = (
     "check your own documents for accuracy the way it verifies retrieved statute text."
 )
 
+_CODE_ON_WAGES_ROLLOUT_LIMITATION = (
+    "The Code on Wages, 2019 was centrally notified in November 2025, but state-level rules "
+    "operationalizing it are unevenly adopted as of mid-2026 — the Payment of Wages Act, 1936 "
+    "may still be the operative law in states that haven't finalized their own rules yet. "
+    "Confirm which one actually applies in your state with your local labour department or "
+    "District Legal Services Authority before relying on either source alone."
+)
+"""
+Added ingesting the Code on Wages, 2019 (2026-07-28 corpus expansion) — a
+deterministic limitation, not left to the model's own judgment. Verified
+for real, not assumed: SYSTEM_PROMPT's existing "If sources conflict, say
+so explicitly" instruction does NOT reliably surface this specific
+caveat on its own, because the Code on Wages and the Payment of Wages
+Act don't textually contradict each other on the retrieved provisions
+(both say deductions must be justified, etc.) — there's no conflicting
+TEXT for the model to notice, only a rollout-currency fact that lives
+outside either source's own words. Mirrors this function's existing
+_DATE_CURRENCY_LIMITATION_TEMPLATE / _PERSONAL_DOCUMENT_LIMITATION
+gates: code guarantees the caveat is stated whenever it's actually
+relevant, rather than hoping the model volunteers it.
+"""
+
 
 def _generate_standard_answer(
     *,
@@ -168,6 +196,7 @@ def _generate_standard_answer(
     search_response: SearchResponse,
     personal_results: list[PersonalRankedResult],
     providers: list[LLMProvider],
+    conversation_context: str | None = None,
 ) -> tuple[StandardAnswer, LLMProvider] | None:
     """Returns (answer, provider used), or None if the citation gate rejected every attempt."""
     public_sources = _sources_from_search(search_response)
@@ -180,7 +209,9 @@ def _generate_standard_answer(
     date_simplified_by_id = _date_currency_flags(search_response)
 
     developer_prompt = build_developer_prompt(state=state, practice_areas=issue_tags)
-    base_user_content = build_user_content(query=query, retrieved_sources=retrieved_sources)
+    base_user_content = build_user_content(
+        query=query, retrieved_sources=retrieved_sources, conversation_context=conversation_context
+    )
 
     correction = ""
     provider_used: LLMProvider | None = None
@@ -248,6 +279,16 @@ def _generate_standard_answer(
             if any(source_by_id[v.source_id]["kind"] == "user_document" for v in verifications):
                 limitations.append(_PERSONAL_DOCUMENT_LIMITATION)
 
+            # Code on Wages, 2019 rollout gate (2026-07-28 corpus expansion):
+            # flag the mixed central/state rollout status whenever this Code
+            # is actually relied upon — see _CODE_ON_WAGES_ROLLOUT_LIMITATION's
+            # own docstring for why this can't be left to the prompt alone.
+            if any(
+                source_by_id[v.source_id]["title"].startswith("The Code on Wages, 2019")
+                for v in verifications
+            ):
+                limitations.append(_CODE_ON_WAGES_ROLLOUT_LIMITATION)
+
             answer = StandardAnswer(
                 escalation_required=False,
                 answer_id=f"ans_{uuid.uuid4().hex[:20]}",
@@ -284,6 +325,35 @@ def _generate_standard_answer(
     return None
 
 
+def _translate_standard_answer_for_display(
+    answer: StandardAnswer, target_language: LanguageCode
+) -> StandardAnswer:
+    """
+    Phase A (Hindi support). Translates exactly `summary`, `limitations`, and
+    `next_steps` — nothing else. `sources` (and therefore every
+    `quoted_passage`/`title` in it) is passed through completely untouched;
+    see this function's one caller for why that's non-negotiable. One
+    translate_for_display() call per string rather than batching the list
+    fields into a single call: correctness over efficiency for a first
+    pass — batching risks a model reordering or merging list items, which
+    a plain string-in/string-out call structurally cannot do. Worth
+    revisiting if per-answer translation call volume becomes a real
+    quota concern (see services/translation.py's own docstring on the
+    $0-budget quota tradeoffs already being tracked for this feature).
+    """
+    return answer.model_copy(
+        update={
+            "summary": translate_for_display(answer.summary, target_language),
+            "limitations": [
+                translate_for_display(item, target_language) for item in answer.limitations
+            ],
+            "next_steps": [
+                translate_for_display(item, target_language) for item in answer.next_steps
+            ],
+        }
+    )
+
+
 def generate(
     query: str,
     session: Session,
@@ -292,12 +362,28 @@ def generate(
     state_override: str | None = None,
     user_id: str | None = None,
     include_personal_documents: bool = False,
+    conversation_context: str | None = None,
+    preferred_language: LanguageCode = "en",
 ) -> GenerationOutcome:
     """
     consent_confirmed: must be explicitly true before this call is allowed to reach a
     third-party LLM provider (see generation/consent.py) — defaults false so a caller
-    that forgets to pass it fails closed, not open. Not required for the escalation
-    or abstention branches below, since neither of those ever calls an LLM.
+    that forgets to pass it fails closed. Not required for the escalation or abstention
+    branches below, since neither of those ever calls an LLM. Phase A (Hindi support)
+    means this is no longer strictly true for every path: query translation (below) also
+    reaches a third-party provider (Groq, via services/translation.py) whenever the query
+    itself isn't English, so require_consent() is checked there too, before translation
+    runs — not deferred to the single later check this function had before, which was
+    only ever reached once retrieval/state/scope were already done.
+
+    preferred_language: which language the ANSWER should be translated into for display
+    (services/translation.py's translate_for_display) — independent of what language the
+    QUERY was written in, which is detected from the query text itself, never trusted from
+    this parameter alone (a user can type in either language regardless of their UI
+    language preference). Retrieval and generation always run against English text
+    regardless of either language: the corpus is English-only, and hybrid lexical matching
+    (section numbers, case names) depends on that — see this function's own body for
+    exactly where translation happens.
 
     user_id / include_personal_documents (Feature #5): personal-document search is
     opt-in per request, not automatic just because a user is logged in — the caller
@@ -307,8 +393,28 @@ def generate(
     (accounts.repository, `User.document_llm_consent_at`) itself — the caller cannot
     bypass that check by passing a bool of its own, unlike `consent_confirmed` above,
     which is legitimately per-request state the caller owns.
+
+    conversation_context (Feature #4): an optional short text summary of the last few
+    turns of a conversation, built by conversations.context.build_conversation_context()
+    and passed in by app/routers/conversations.py — this function itself has no idea
+    what a "conversation" is, doesn't load history, doesn't bound how many turns are
+    included, and doesn't persist anything; it only ever includes whatever string it's
+    handed in the prompt (see generation/prompts.py). Retrieval below always runs fresh
+    against the current `query` regardless of this parameter — no chunk-caching or
+    reuse of a prior turn's retrieval exists anywhere in this function, on purpose: a
+    follow-up must not blindly inherit stale context.
     """
-    injection_scan = detect_injection_attempt(query)
+    detected_query_language = detect_language(query)
+    english_query = query
+    if detected_query_language != "en":
+        # Translation itself is a third-party LLM call (Groq) — gated by the same DPDP
+        # consent flag as generation, checked here because this happens before ANY of the
+        # state/scope/retrieval steps below, all of which need English text to work
+        # correctly on a non-English query in the first place.
+        require_consent(consent_confirmed)
+        english_query = translate_to_english(query, detected_query_language)
+
+    injection_scan = detect_injection_attempt(english_query)
     if injection_scan.flagged:
         logger.warning(
             "possible prompt-injection attempt detected in query",
@@ -339,12 +445,12 @@ def generate(
             injection_categories=injection_scan.matched_categories,
         )
 
-    state = state_override or detect_state(query)
+    state = state_override or detect_state(english_query)
     if state is None:
         _audit("needs_state", escalation_required=False)
         return GenerationOutcome(kind="needs_state")
 
-    scope = classify_scope(query)
+    scope = classify_scope(english_query)
 
     if scope.escalation_required:
         answer = build_escalation_answer(
@@ -359,7 +465,7 @@ def generate(
         )
         return GenerationOutcome(kind="answer", answer=answer)
 
-    search_response = hybrid_search(session, query, top_k=5)
+    search_response = hybrid_search(session, english_query, top_k=5, state=state)
 
     # Feature #5: personal-document search is a separate call against a
     # separate function (retrieval.personal.personal_document_search) that
@@ -369,8 +475,8 @@ def generate(
     personal_results: list[PersonalRankedResult] = []
     if include_personal_documents and user_id is not None:
         user = accounts_repository.get_user(session, user_id)
-        require_document_consent(user is not None and user.document_llm_consent_at is not None)
-        personal_results = personal_document_search(session, query, user_id=user_id, k=5)
+        require_document_consent(user)
+        personal_results = personal_document_search(session, english_query, user_id=user_id, k=5)
 
     # Public retrieval abstaining doesn't end the query if the user's own
     # document found something usable — but the low-confidence public
@@ -386,7 +492,7 @@ def generate(
                 retrieval_source_ids=[c.chunk_id for c in personal_results],
             )
             return GenerationOutcome(kind="abstained", abstain_reason=reason)  # type: ignore[arg-type]
-        effective_search_response = SearchResponse(query=query, results=[], abstain=False)
+        effective_search_response = SearchResponse(query=english_query, results=[], abstain=False)
     else:
         effective_search_response = search_response
 
@@ -398,16 +504,19 @@ def generate(
     # query text to a third-party LLM provider — everything above this
     # point is local (state detection, rule-based scope classification,
     # retrieval against our own Postgres). Enforced here so it cannot be
-    # bypassed by a caller that reaches this far without consent.
+    # bypassed by a caller that reaches this far without consent. Already
+    # checked once above for a non-English query (before translation) —
+    # idempotent, and still the only check reached at all for an English one.
     require_consent(consent_confirmed)
 
     result = _generate_standard_answer(
-        query=query,
+        query=english_query,
         state=state,
         issue_tags=scope.issue_tags,
         search_response=effective_search_response,
         personal_results=personal_results,
         providers=default_providers(),
+        conversation_context=conversation_context,
     )
     if result is None:
         _audit(
@@ -419,6 +528,27 @@ def generate(
         return GenerationOutcome(kind="abstained", abstain_reason="citation_verification_failed")
 
     standard_answer, provider_used = result
+
+    # Phase A (Hindi support): translate ONLY summary/limitations/next_steps for display —
+    # sources[].quoted_passage and sources[].title are NEVER translated, in any code path.
+    # Translating a quoted passage would break the citation-verification guarantee, since
+    # the displayed text would no longer literally match what was retrieved and verified
+    # (04_ANSWER_SCHEMA_AND_PROMPTS.md / 06_COMPLIANCE_SAFETY_CHECKLIST.md). A display-
+    # translation failure falls back to the English answer rather than failing the whole
+    # request — the substantive, citation-verified answer already succeeded; losing it
+    # over a display-layer translation failing would be strictly worse for the user than
+    # showing it in English.
+    if preferred_language != "en":
+        try:
+            standard_answer = _translate_standard_answer_for_display(
+                standard_answer, preferred_language
+            )
+        except RuntimeError as e:
+            logger.warning(
+                "display translation failed, showing English answer instead",
+                extra={"error": str(e), "target_language": preferred_language},
+            )
+
     logger.info("generation succeeded", extra={"query": query, "provider": provider_used.name})
     _audit(
         "answer",

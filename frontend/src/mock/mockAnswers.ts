@@ -52,6 +52,8 @@ export const depositAnswer = {
     "Check with your state's Rent Control authority or nearest Legal Services Authority",
   ],
   risk_level: 'medium',
+  document_facts: null,
+  risk_flags: [],
 } satisfies StandardAnswer;
 
 /**
@@ -122,6 +124,8 @@ export const refundAnswer = {
     'Locate your District Consumer Disputes Redressal Commission',
   ],
   risk_level: 'low',
+  document_facts: null,
+  risk_flags: [],
 } satisfies StandardAnswer;
 
 /**

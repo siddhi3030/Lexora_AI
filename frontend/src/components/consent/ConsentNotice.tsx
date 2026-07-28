@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import styles from './ConsentNotice.module.css';
 
 /**
@@ -15,8 +16,15 @@ import styles from './ConsentNotice.module.css';
  * Deliberately no Escape-to-dismiss or overlay-click-to-close, unlike
  * DraftLetterModal — a consent notice that can be bypassed without
  * reading it isn't consent.
+ *
+ * Hindi copy (locales/hi.json's `consent` namespace) is machine-drafted
+ * and flagged for native-speaker/legal review — see
+ * locales/TRANSLATION_REVIEW.md. Not blocking for this phase (the
+ * kickoff's own instruction is to flag, not to block shipping), but do
+ * not treat the Hindi wording here as production-final.
  */
 export function ConsentNotice({ onAcknowledge }: { onAcknowledge: () => void }) {
+  const { t } = useTranslation();
   const acknowledgeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -32,21 +40,11 @@ export function ConsentNotice({ onAcknowledge }: { onAcknowledge: () => void }) 
         aria-labelledby="consent-title"
       >
         <h2 className={styles.heading} id="consent-title">
-          Before your first question
+          {t('consent.title')}
         </h2>
-        <p className={styles.text}>
-          Lexora sends your question text to a third-party AI provider (Google Gemini, or Groq if
-          Gemini is unavailable) to generate an answer. Only your question and the official legal
-          sources Lexora retrieves are sent — no account or identifying information.
-        </p>
-        <p className={styles.text}>
-          Avoid including personal details you don’t need to (names, phone numbers, exact addresses)
-          — Lexora doesn’t need them to answer a general legal question.
-        </p>
-        <p className={styles.text}>
-          This is general legal information, not legal advice, and Lexora will say so on every
-          answer.
-        </p>
+        <p className={styles.text}>{t('consent.body1')}</p>
+        <p className={styles.text}>{t('consent.body2')}</p>
+        <p className={styles.text}>{t('consent.body3')}</p>
         <div className={styles.actions}>
           <button
             className={styles.primary}
@@ -54,7 +52,7 @@ export function ConsentNotice({ onAcknowledge }: { onAcknowledge: () => void }) 
             onClick={onAcknowledge}
             ref={acknowledgeRef}
           >
-            I understand — send my question
+            {t('consent.acknowledge')}
           </button>
         </div>
       </div>

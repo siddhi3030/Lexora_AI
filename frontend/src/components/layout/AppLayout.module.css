@@ -1,5 +1,29 @@
 .page {
-  max-width: var(--width-page);
+  min-height: 100vh;
+}
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--paper);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.content {
+  max-width: 1320px;
   margin: 0 auto;
-  padding: 48px 24px 96px;
+  padding: 32px 32px 72px;
+}
+
+@media (max-width: 768px) {
+  .content {
+    padding: 0 24px 48px;
+  }
+}
+
+@media (max-width: 480px) {
+  .content {
+    padding: 0 16px 40px;
+  }
 }

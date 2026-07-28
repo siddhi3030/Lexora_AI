@@ -100,4 +100,39 @@ def test_consent_confirmed_and_state_override_reach_generate(monkeypatch: Any) -
         "state_override": "Karnataka",
         "user_id": None,
         "include_personal_documents": False,
+        "preferred_language": "en",
     }
+
+
+def test_preferred_language_hi_reaches_generate(monkeypatch: Any) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_generate(query: str, session: object, **kwargs: object) -> GenerationOutcome:
+        captured.update(kwargs)
+        return GenerationOutcome(kind="needs_state")
+
+    monkeypatch.setattr(query_router, "generate", fake_generate)
+
+    client.post(
+        "/api/query",
+        json={"query": "some question", "consent_confirmed": True, "preferred_language": "hi"},
+    )
+
+    assert captured["preferred_language"] == "hi"
+
+
+def test_all_llm_providers_failing_becomes_503_not_a_raw_500(monkeypatch: Any) -> None:
+    """Guards the ordering fix directly: ConsentRequiredError/DocumentConsentRequiredError are
+    both RuntimeError subclasses, so a naive single `except RuntimeError` would also catch
+    them — the specific handlers above must run first. This test exercises the OTHER branch:
+    a genuine RuntimeError (e.g. Phase A's translation or generation itself exhausting every
+    provider) must still become a clean 503, not an unhandled 500."""
+
+    def fake_generate(*args: object, **kwargs: object) -> GenerationOutcome:
+        raise RuntimeError("All LLM providers failed. Last error: ...")
+
+    monkeypatch.setattr(query_router, "generate", fake_generate)
+
+    response = client.post("/api/query", json={"query": "some question", "consent_confirmed": True})
+
+    assert response.status_code == 503

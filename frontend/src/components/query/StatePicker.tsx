@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { INDIAN_STATES } from '../../data/indianStates';
 import styles from './StatePicker.module.css';
 
@@ -7,6 +8,7 @@ import styles from './StatePicker.module.css';
  * question when no state is recognizable in the query text.
  */
 export function StatePicker({ onPick }: { onPick: (state: string) => void }) {
+  const { t } = useTranslation();
   const [selected, setSelected] = useState('');
 
   return (
@@ -18,7 +20,7 @@ export function StatePicker({ onPick }: { onPick: (state: string) => void }) {
       }}
     >
       <label className={styles.label} htmlFor="state-picker">
-        Which state does this concern? Rules for this kind of question vary by state.
+        {t('statePicker.label')}
       </label>
       <select
         id="state-picker"
@@ -27,7 +29,7 @@ export function StatePicker({ onPick }: { onPick: (state: string) => void }) {
         onChange={(e) => setSelected(e.target.value)}
       >
         <option value="" disabled>
-          Choose a state or union territory…
+          {t('statePicker.placeholder')}
         </option>
         {INDIAN_STATES.map((state) => (
           <option key={state} value={state}>
@@ -36,11 +38,9 @@ export function StatePicker({ onPick }: { onPick: (state: string) => void }) {
         ))}
       </select>
       <div className={styles.footer}>
-        <span className={styles.note}>
-          If you’re not sure, pick where the property or issue is located.
-        </span>
+        <span className={styles.note}>{t('statePicker.note')}</span>
         <button className={styles.continue} type="submit" disabled={!selected}>
-          Continue
+          {t('statePicker.continue')}
         </button>
       </div>
     </form>

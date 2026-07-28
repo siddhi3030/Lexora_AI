@@ -1,24 +1,24 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { fetchCoverage } from '../../api/coverageService';
 import type { CoverageResponse } from '../../types/coverage';
 import styles from './CoverageSidebar.module.css';
 
 /**
- * Collapsible "what Lexora covers" panel — names only, no descriptions,
- * no seal icon (this isn't citing a specific source, it's describing
- * corpus coverage). Both lists come from GET /api/coverage; `current` is
- * queried live from the real documents table on every request, so this
- * component never hardcodes an Act list of its own — see
- * backend/app/routers/coverage.py and coverageService.ts for why that
- * matters here specifically.
+ * Desktop coverage navigation with a mobile drawer. Both lists still come
+ * from GET /api/coverage, so the visual redesign cannot drift from the
+ * backend's actual ingested corpus. Act titles themselves are official
+ * legal document names and are left untranslated, same reasoning as
+ * source titles in SourceCard.tsx.
  */
 export function CoverageSidebar() {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [coverage, setCoverage] = useState<CoverageResponse | null>(null);
   const [error, setError] = useState(false);
 
   useEffect(() => {
-    if (!open || coverage || error) return;
+    if (coverage || error) return;
     let ignore = false;
     fetchCoverage()
       .then((data) => {
@@ -36,57 +36,76 @@ export function CoverageSidebar() {
     <div className={styles.wrap}>
       <button
         type="button"
-        className={styles.toggle}
+        className={styles.mobileToggle}
         aria-expanded={open}
-        aria-controls="coverage-panel"
+        aria-controls="coverage-sidebar"
         onClick={() => setOpen((v) => !v)}
       >
-        What Lexora covers
-        <svg
-          className={styles.chevron}
-          width="12"
-          height="12"
-          viewBox="0 0 14 14"
-          fill="none"
-          aria-hidden="true"
-        >
-          <path
-            d="M3 5.5L7 9.5L11 5.5"
-            stroke="currentColor"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+        <span aria-hidden="true">☰</span>
+        {t('coverage.toggleLabel')}
       </button>
-
       {open && (
-        <div className={styles.panel} id="coverage-panel">
-          {error && <p className={styles.text}>Coverage information isn’t available right now.</p>}
-          {!error && !coverage && <p className={styles.text}>Loading…</p>}
-          {coverage && (
-            <>
-              <p className={styles.label}>Currently covers</p>
+        <button
+          className={styles.backdrop}
+          type="button"
+          aria-label={t('coverage.closeMenu')}
+          onClick={() => setOpen(false)}
+        />
+      )}
+      <aside
+        className={`${styles.sidebar} ${open ? styles.sidebarOpen : ''}`}
+        id="coverage-sidebar"
+      >
+        <div className={styles.sidebarHeader}>
+          <h2>{t('coverage.toggleLabel')}</h2>
+          <button
+            className={styles.close}
+            type="button"
+            aria-label={t('coverage.closeMenu')}
+            onClick={() => setOpen(false)}
+          >
+            ×
+          </button>
+        </div>
+        {error && <p className={styles.text}>{t('coverage.unavailable')}</p>}
+        {!error && !coverage && <p className={styles.text}>{t('coverage.loading')}</p>}
+        {coverage && (
+          <>
+            <section className={styles.section} aria-labelledby="current-coverage">
+              <p className={styles.label} id="current-coverage">
+                {t('coverage.currentlyCovers')}
+              </p>
               <ul className={styles.list}>
                 {coverage.current.map((title) => (
-                  <li key={title}>{title}</li>
+                  <li className={styles.currentItem} key={title}>
+                    <span className={styles.available} aria-hidden="true" />
+                    <span>{title}</span>
+                  </li>
                 ))}
               </ul>
-
-              <p className={styles.label}>Coming soon</p>
+            </section>
+            <section className={styles.section} aria-labelledby="coming-soon-coverage">
+              <p className={styles.label} id="coming-soon-coverage">
+                {t('coverage.comingSoon')}
+              </p>
               {coverage.coming_soon.length > 0 ? (
                 <ul className={styles.list}>
                   {coverage.coming_soon.map((title) => (
-                    <li key={title}>{title}</li>
+                    <li className={styles.comingSoonItem} key={title}>
+                      <span className={styles.comingSoon} aria-hidden="true" />
+                      <span>
+                        {title.includes('Landlord') ? t('coverage.landlordTenantLabel') : title}
+                      </span>
+                    </li>
                   ))}
                 </ul>
               ) : (
-                <p className={styles.text}>More coverage is being added.</p>
+                <p className={styles.text}>{t('coverage.moreComingSoon')}</p>
               )}
-            </>
-          )}
-        </div>
-      )}
+            </section>
+          </>
+        )}
+      </aside>
     </div>
   );
 }

@@ -22,6 +22,8 @@ dependencies = [
     "cryptography>=43.0",
     "python-multipart>=0.0.9",
     "email-validator>=2.2",
+    "pymupdf>=1.28.0",
+    "pytesseract>=0.3.13",
 ]
 
 [dependency-groups]
@@ -69,6 +71,10 @@ exclude = ["tests/"]
 
 [[tool.mypy.overrides]]
 module = "pgvector.*"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["fitz.*", "pytesseract.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

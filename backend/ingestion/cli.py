@@ -47,7 +47,15 @@ def ingest(
     session = get_session()
     try:
         for source in _sources_by_slug(act):
-            outcome = ingest_act(session, source, use_cache=not no_cache)
+            outcome = ingest_act(
+                session,
+                source,
+                use_cache=not no_cache,
+                parse_fn=source.parse_fn,
+                fetch_fn=source.fetch_fn,
+                supersedes_doc_id=source.supersedes_doc_id,
+                citation_unit_abbrev=source.citation_unit_abbrev,
+            )
             status = "NEW VERSION" if outcome.is_new_document_version else "unchanged (re-run)"
             typer.echo(
                 f"{source.act_short_title}: {status} — doc_id={outcome.doc_id} "
