@@ -123,6 +123,41 @@ Phases 10–12 (Evaluation/Red-Teaming, Deployment, Beta Launch) are **removed f
 
 ---
 
+## Feature #3 — Document Summarization (+ Feature #7 — Batch Summarization)
+**Status: built & verified 2026-07-28.** Retroactively documented here — this section was missing from the roadmap despite the feature being real, shipped, and tested; caught during a code-vs-docs reconciliation pass (`00_FEATURE_INVENTORY.md`/`DRIFT_REPORT.md`).
+
+Plain-language summarization of a user's own uploaded document (distinct from `/api/query`'s Q&A path — this summarizes a single document's own content, not a legal question): `POST /api/documents/{document_id}/summarize` (`app/routers/documents.py::summarize_document_route`) calls `generation/summarize.py::summarize_document()`, one bounded-retry LLM call against the document's own extracted text, returning a `DocumentSummary` (summary, obligations, deadlines, risk flags, disclaimer). Reuses the same ownership check (`_get_document_or_404`) and document-upload DPDP consent (`accounts/consent.py`) every other document route in this file already requires — no separate, weaker path for summarization specifically. Rendered in `DocumentSummaryModal.tsx`.
+
+**Feature #7 (batch, multiple documents at once)** is additive on top of this, not a separate implementation: `POST /api/documents/summarize` (`summarize_documents_batch`) calls the exact same `summarize_document()` once per requested `document_id`, capped at `MAX_SUMMARIZE_BATCH = 5` — chosen because each document gets its own sequential LLM call (not one combined prompt), and 5 sequential free-tier calls comfortably stays under Gemini/Groq's per-minute rate limits in practice. Every requested document is ownership-checked *before* any LLM call runs at all, so naming even one document the caller doesn't own fails the whole batch closed with a 404 rather than silently omitting it. Rendered in `MultiSummaryModal.tsx`.
+
+**Tests:** `test_summarize.py`, `test_batch_summarize_and_compare.py`.
+
+---
+
+## Feature #4 — Multi-turn Conversation (Follow-up Questions)
+**Status: built & verified 2026-07-28.** Retroactively documented here for the same reason as Feature #3/#7 above — real, shipped, tested, but never given its own roadmap section.
+
+Extends the existing single-shot `/api/query` flow rather than replacing it: the *first* question in any thread still goes through the completely unmodified `POST /api/query` exactly as it always has. Only once a user asks a genuine follow-up does the frontend lazily create a conversation (`POST /api/conversations`, `app/routers/conversations.py`), seeded with the exchange it already has in hand, and send subsequent turns through `POST /api/conversations/{id}/messages`. Requires an account — an anonymous thread has nowhere to persist between requests — every handler depends on `get_current_user` and calls only `conversations/repository.py`'s mandatory-`user_id` functions, the same isolation convention Feature #5 established (and the same RLS tables list in `accounts/rls.py` was extended to cover `conversations`/`conversation_messages`, rather than inventing a second isolation mechanism).
+
+A follow-up's prompt gets a short summary of the last `RECENT_MESSAGE_LIMIT = 4` messages (`conversations/context.py::build_conversation_context`) — prose context only, explicitly never a source of quotes: every `quoted_passage` in a follow-up's answer still must trace to a `<<<SOURCE_TEXT>>>` block retrieved fresh for *that* turn, per `generation/prompts.py`'s system prompt, even if an earlier turn's answer stated something that sounds like the same fact. No new answer-rendering components — follow-up turns reuse `AnswerCard`/`ErrorState`/`StatePicker`/`LoadingState` directly inside a new `FollowupThread.tsx`, rendered below the original `AnswerCard` on the home page for a logged-in user with a real (non-mock) answer already on screen.
+
+**Tests:** `test_conversation_context.py`, `test_conversation_isolation.py`.
+
+---
+
+## Feature #6 — Document Comparison
+**Status: built 2026-07-28, materially rewritten the same day after a real accuracy bug was found and fixed.** Retroactively documented here for the same reason as Feature #3/#4/#7 above.
+
+`POST /api/documents/compare` (`app/routers/documents.py::compare_documents_route`) compares exactly two of a user's own uploaded documents — enforced by the request schema having two named fields, not a list. Both documents are ownership-checked before any LLM call runs, same fail-closed pattern as the batch-summarize route. Rendered in `ComparisonModal.tsx`.
+
+**The original build diffed two independently-generated `DocumentSummary` objects** (i.e., ran `summarize_document()` twice, then asked a model to diff the two summaries) — this shipped, then failed a structured debug session the same day: reproduced with 3 real test cases against live Gemini/Groq, a single-controlled-change case fabricated an extra "risk_shift" about a clause that was byte-identical in both real documents, and running the identical input 3 times produced 3 different result sets. Root cause: `summarize_document()` is not deterministic (temperature 0.2, free prose), so an unchanged clause worded differently across two separate LLM calls, and the comparison step had no way to tell that apart from a real difference.
+
+**Fixed by rewriting `generation/compare.py` around a new, dependency-free `generation/clause_diff.py`:** documents are split into clauses (numbered-list-aware, paragraph fallback) and aligned with stdlib `difflib` — deterministic, zero LLM calls for this part, so an inserted/removed clause registers as exactly that instead of cascading into "changed" for everything after it once numbering shifts. `only_in_a`/`only_in_b`/`changed` are now 100% code-computed; the model (called at most once, and skipped entirely when there are zero real differences) only ever phrases `comparison_summary`/`risk_shifts` prose around differences the code has already confirmed — the same "code supplies the facts, model writes prose" pattern `generation/pipeline.py`'s citation handling already uses. `summarize_document()` is no longer part of the compare path at all. Confirmed against live Gemini/Groq: the single-change case now returns an identical factual diff across 3 repeated runs (only prose wording varies), and identical documents make zero LLM calls.
+
+**Tests:** `test_compare.py`, `test_clause_diff.py`, plus 3 HTTP-level regression tests in `test_batch_summarize_and_compare.py` using the exact 3 debug-session cases.
+
+---
+
 ## Feature #8 — Document Scan & Risk Flagging
 **Status: built & verified 2026-07-28.** Anonymous and ephemeral by design (no login, nothing persisted) — deliberately not built on Feature #5's storage layer. A consumer uploads a notice/agreement (PDF or photo) at `POST /api/scan-document` / the frontend's `/scan` route and gets back extracted `document_facts` plus `risk_flags[]`, each grounded in a real retrieved statute source via the *same* `retrieval/pipeline.py::hybrid_search` + `generation/citation_gate.py::verify_quotes` every other answer already goes through — never a second, weaker grounding path. `StandardAnswer` extended (not forked) with these two optional fields, mirrored field-for-field in `types/answer.ts`.
 

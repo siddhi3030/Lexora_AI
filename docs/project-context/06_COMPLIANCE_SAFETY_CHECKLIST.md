@@ -32,13 +32,13 @@ Reference for Phase 5 (Safety & Compliance Layer) and an ongoing gate for Phases
 | Risk | Lexora control |
 |---|---|
 | Prompt injection | Input sanitization + output validation before any tool-use/action step; treat retrieved document content as untrusted for instruction-following purposes |
-| Sensitive information disclosure | DLP scanning on uploads; no training on customer content by default |
+| Sensitive information disclosure | **DLP scanning on uploads — not implemented** (corrected 2026-07-28; see `11_KNOWN_LIMITATIONS_BACKLOG.md`). Upload routes only enforce a MIME-type allowlist and a 10MB size cap, no content scanning. No training on customer content by default (true — no fine-tuning pipeline of any kind exists). |
 | Data/model poisoning | Source-ingestion provenance tracking (Phase 2 metadata schema); only ingest from the vetted source map in `03_INDIA_SOURCE_MAP.md` |
 | Improper output handling | Structured-output schema enforcement (Phase 4) before any downstream use |
 | Excessive agency | Drafting stays template/variable-driven; no autonomous filing or submission actions |
 | Vector/embedding weaknesses | Access controls on the retrieval store; tenancy isolation |
 | Misinformation | Quote-and-cite validation gate; abstention logic; source hierarchy scoring |
-| Unbounded consumption | Rate limiting at the API layer (Phase 6) |
+| Unbounded consumption | **Rate limiting exists on exactly one route, not "the API layer" generally** (corrected 2026-07-28; see `11_KNOWN_LIMITATIONS_BACKLOG.md`). `app/ratelimit.py`'s `rate_limit_scan_document` (5 requests/10 min, process-local, in-memory) applies only to `POST /api/scan-document` — the route that's reachable with no login. Every other route, including `/api/query` (which reaches a free-tier LLM on every request), has no rate limiting at all. |
 
 ## 5. Governance framing
 
@@ -52,6 +52,8 @@ Reference for Phase 5 (Safety & Compliance Layer) and an ongoing gate for Phases
 - [ ] Citation precision/coverage meets threshold
 - [ ] Jurisdiction/state-accuracy meets threshold
 - [ ] Prompt-injection red-team pass with no critical findings open
+
+**Correction (2026-07-28, doc-vs-code reconciliation pass):** these four gates are *specified* here and in `07_EVAL_SUITE.md`, but **none of them are enforced in CI.** `.github/workflows/backend-ci.yml` runs `ruff check`, `ruff format --check`, `mypy app` (only the `app/` subdirectory — not `generation/`/`retrieval/`/`ingestion/`/`scan/`/`accounts/`/`conversations/`/`services/`), and `pytest -q`, with **no Postgres service defined at all** — a large share of the real test suite needs a live database connection and would fail in this CI environment as configured. `retrieval/eval.py` (the real, working retrieval-quality harness) and any red-team pass are run manually, never invoked by CI. A prompt or model change that regressed one of the four gates above would only be caught by someone remembering to run the relevant script by hand. Tracked in `11_KNOWN_LIMITATIONS_BACKLOG.md`.
 
 ## 7. Review cadence
 

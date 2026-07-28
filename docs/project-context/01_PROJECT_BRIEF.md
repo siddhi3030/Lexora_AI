@@ -52,3 +52,18 @@ None — resolved for v1: India, consumers, narrow legal scope. Revisit "profess
 ## 7. What changed from the general report
 
 The source report was jurisdiction-agnostic and covered US/EU/UK/Canada/India source maps and a 5-vendor competitor set assuming any market. This brief — and the rest of the file set — narrows everything to India + consumer. References to PACER, EUR-Lex, Justice Laws Website (Canada), and legislation.gov.uk (UK) are **not applicable to v1** and should not drive engineering decisions; they're retained in the original report only as future-expansion context.
+
+## 8. Shipped feature additions since v1 lock (post-launch, not part of the original Phase 1–9 scope)
+
+Added after the Phase 1–9 prototype was declared done (`21_PHASE9_INTEGRATION_CLAUDE_CODE_PROMPT.md`'s "last planned phase" framing has since been superseded by these — see `02_ROADMAP_PHASES.md` for full build detail on each). Entry points below are from `00_FEATURE_INVENTORY.md`, the code-derived audit this table was built from.
+
+| Feature | Status | Entry point |
+|---|---|---|
+| Hindi / multilingual UI + query/answer translation | Shipped | `preferred_language` field on `POST /api/query`, `LanguageSwitcher.tsx` |
+| Multilingual Document Scan (Hindi OCR) | Shipped | `preferred_language` field on `POST /api/scan-document` |
+| Document summarization (single + batch) | Shipped | `POST /api/documents/{id}/summarize`, `POST /api/documents/summarize`, `DocumentsModal.tsx` |
+| Document comparison | Shipped | `POST /api/documents/compare`, `ComparisonModal.tsx` |
+| Multi-turn conversation / follow-up questions | Shipped | `POST /api/conversations`, `POST /api/conversations/{id}/messages`, `FollowupThread.tsx` |
+| Corpus expansion (5 sources) + state-jurisdiction retrieval filter | Shipped | `retrieval/pipeline.py::hybrid_search`'s `state` parameter; live-reflected in `GET /api/coverage` |
+
+Landlord-tenant remains explicitly out of scope (§2's "legal scope" row above still lists it without that caveat — treat that as stale; every other doc that touches this, and the code itself, excludes it for lack of a central Act). This table will drift the same way that one did if it isn't updated alongside future feature work — check it against `00_FEATURE_INVENTORY.md` before trusting it long after this date (2026-07-28).
